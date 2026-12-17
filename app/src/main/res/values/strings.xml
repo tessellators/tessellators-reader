@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Tessellators Reader</string>
+    <string name="open_file">Open file</string>
+    <string name="recents_title">Recent</string>
+    <string name="recents_empty">PDFs you open appear here.</string>
+    <string name="page_x_of_y">Page %1$d of %2$d</string>
+    <string name="remove_from_recents">Remove from recents</string>
+    <string name="removed_from_recents">Removed from recents</string>
+    <string name="undo">Undo</string>
+    <string name="loading">Opening</string>
+    <string name="error_title">This file can\'t be opened</string>
+    <string name="error_body">It may be damaged, not a PDF, or no longer available.</string>
+    <string name="error_back">Back to recents</string>
+    <string name="password_title">Password required</string>
+    <string name="password_body">This PDF is protected. Password entry arrives in a later beta.</string>
+    <string name="thumbnail_description">First page of %1$s</string>
+</resources>
