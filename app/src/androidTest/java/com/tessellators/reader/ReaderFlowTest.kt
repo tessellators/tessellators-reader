@@ -1,0 +1,316 @@
+package com.tessellators.reader
+
+import android.app.UiAutomation
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.view.View
+import android.view.ViewGroup
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.core.content.FileProvider
+import androidx.pdf.SandboxedPdfLoader
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.tessellators.reader.ui.reader.PageMode
+import com.tessellators.reader.ui.reader.ReaderPdfView
+import java.io.File
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TestName
+import org.junit.runner.RunWith
+
+/** Drives the real app with bundled PDFs: 60 pages with outline and links, and a locked copy. */
+@RunWith(AndroidJUnit4::class)
+class ReaderFlowTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule val name = TestName()
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val app = instrumentation.targetContext.applicationContext as ReaderApp
+    private var scenario: ActivityScenario<MainActivity>? = null
+
+    @Before fun reset() = runBlocking {
+        app.opener.clearHistory(app.thumbnails)
+        app.settings.setUpdateChecks(false)
+    }
+
+    @After fun close() {
+        // How the screen looked at the end, or at the moment of a failure.
+        runCatching { shoot("end-${name.methodName}") }
+        scenario?.close()
+    }
+
+    private fun uri(asset: String): Uri {
+        val file = File(app.filesDir, "documents/test-$asset").apply { parentFile?.mkdirs() }
+        instrumentation.context.assets.open(asset).use { i -> file.outputStream().use { i.copyTo(it) } }
+        return FileProvider.getUriForFile(app, "${app.packageName}.files", file)
+    }
+
+    private fun open(asset: String) = launch(
+        Intent(Intent.ACTION_VIEW, uri(asset), app, MainActivity::class.java)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    )
+
+    private fun launch(intent: Intent) {
+        scenario?.close()
+        scenario = ActivityScenario.launch(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    private fun <T> onView(block: (ReaderPdfView?) -> T): T {
+        var result: Result<T>? = null
+        scenario!!.onActivity { a -> result = runCatching { block(find(a.window.decorView)) } }
+        return result!!.getOrThrow()
+    }
+
+    private fun find(v: View): ReaderPdfView? = when (v) {
+        is ReaderPdfView -> v
+        is ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { find(v.getChildAt(it)) }
+        else -> null
+    }
+
+    private fun waitForPage(page: Int) = compose.waitUntil("page $page", WAIT) { onView { v -> v?.takeIf { it.ready }?.position?.page } == page }
+
+    private fun waitForText(text: String) =
+        compose.waitUntil("text $text", WAIT) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun showControls() {
+        if (compose.onAllNodesWithText("/ 60", substring = true).fetchSemanticsNodes().isNotEmpty()) return
+        // Middle of the lower half: plain text, away from links and from the dimming edge.
+        val (x, y) = onView { v -> val at = IntArray(2); v!!.getLocationOnScreen(at); at[0] + v.width * 0.6f to at[1] + v.height * 0.6f }
+        shell("input tap ${x.toInt()} ${y.toInt()}")
+        compose.waitUntil("controls", WAIT) {
+            compose.onAllNodesWithText("/ 60", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun shell(command: String) =
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
+
+    private fun menu(item: String) {
+        showControls()
+        compose.onNodeWithContentDescription("More options").performClick()
+        waitForText(item)
+        shoot("menu")
+        compose.onNodeWithText(item).performClick()
+    }
+
+    private fun shoot(name: String): Bitmap {
+        compose.waitForIdle()
+        Thread.sleep(1_000) // the emulator draws a little later than Compose reports
+        val shot = instrumentation.uiAutomation.takeScreenshot()
+        File(app.getExternalFilesDir(null), "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 90, it) }
+        return shot
+    }
+
+    @Test fun resumesWhereReadingStopped() {
+        open("guide.pdf")
+        waitForPage(0)
+        shoot("reader")
+        showControls()
+        shoot("controls")
+        compose.onNodeWithText("1 / 60").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("37")
+        compose.onNodeWithText("Go").performClick()
+        waitForPage(36)
+        waitForText("Back to 1")
+        shoot("return")
+        onView { it!!.scrollBy(0, 300) }
+        val before = onView { it!!.position }
+
+        // From the home screen: same document, same spot, although the attachment had no lasting permission.
+        launch(Intent(Intent.ACTION_MAIN).setClass(app, MainActivity::class.java))
+        waitForPage(before.page)
+        assertEquals(before.y, onView { it!!.position.y }, 2f)
+        assertEquals(before.zoom, onView { it!!.position.zoom }, 0.02f)
+
+        scenario!!.recreate()
+        waitForPage(before.page)
+        assertEquals(before.y, onView { it!!.position.y }, 2f)
+
+        shell("input keyevent KEYCODE_BACK")
+        waitForText("Page ${before.page + 1} of 60")
+        shoot("recents")
+    }
+
+    @Test fun contentsSearchAndModes() {
+        open("guide.pdf")
+        waitForPage(0)
+        compose.waitUntil("outline", WAIT) {
+            showControls()
+            compose.onNodeWithContentDescription("More options").performClick()
+            compose.waitForIdle()
+            val there = compose.onAllNodesWithText("Contents").fetchSemanticsNodes().isNotEmpty()
+            if (!there) shell("input keyevent KEYCODE_BACK")
+            there
+        }
+        compose.onNodeWithText("Contents").performClick()
+        compose.waitUntil("contents", WAIT) {
+            compose.onAllNodesWithContentDescription("Chapter 1, page 1").fetchSemanticsNodes().isNotEmpty()
+        }
+        shoot("contents")
+        compose.onNodeWithContentDescription("Chapter 3, page 13").performClick()
+        waitForPage(12)
+
+        menu("Search")
+        compose.onNode(hasSetTextAction()).performTextInput("heron")
+        waitForText("2 of 2") // the next match after page 13 is on page 45
+        waitForPage(44)
+        shoot("search")
+        compose.onNodeWithContentDescription("Next match").performClick()
+        waitForPage(4)
+        compose.onNodeWithContentDescription("Close").performClick()
+
+        val corners = HashMap<PageMode, Int>()
+        for (mode in PageMode.entries) {
+            corners[mode] = shoot("mode-$mode").let { it.getPixel(it.width / 40, it.height / 2) }
+            showControls()
+            compose.onNodeWithContentDescription("Page mode:", substring = true).performClick()
+            Thread.sleep(1500)
+        }
+        assertEquals(Color.WHITE, corners[PageMode.Original])
+        assertEquals(0xFFF4ECD8.toInt(), corners[PageMode.Paper])
+        assertEquals(0xFF121212.toInt(), corners[PageMode.Dark])
+        assertEquals(Color.BLACK, corners[PageMode.Calm])
+        assertEquals("Original", runBlocking { app.database.documents().mostRecent()!!.pageMode })
+
+        menu("Pages")
+        compose.waitUntil("overview", WAIT) {
+            runCatching { compose.onNodeWithContentDescription("Page 5").assertIsDisplayed() }.isSuccess
+        }
+        Thread.sleep(2000)
+        shoot("pages")
+    }
+
+    @Test fun linksAskFirstAndJumpsCanBeUndone() {
+        open("guide.pdf")
+        waitForPage(0)
+        shoot("page-one")
+        assertTrue("the page starts below the status bar", onView { it!!.paddingTop } > 0)
+        val (width, top) = onView { it!!.width to it.paddingTop }
+        fun tap(xShare: Float, yShare: Float) = shell("input tap ${(width * xShare).toInt()} ${(top + width * yShare).toInt()}")
+        tap(0.2f, 0.66f) // "Visit example.com"
+        waitForText("Open this link?")
+        shoot("link")
+        compose.onNodeWithText("Cancel").performClick()
+        // Compose only removes the dialog when the test lets its clock run; until then it takes the next tap.
+        compose.waitUntil("dialog gone", WAIT) { compose.onAllNodesWithText("Open this link?").fetchSemanticsNodes().isEmpty() }
+        Thread.sleep(1_000)
+        tap(0.2f, 0.602f) // "Jump to page 40"
+        waitForPage(39)
+        shoot("jumped")
+        waitForText("Back to 1")
+        compose.onNodeWithText("Back to 1").performClick()
+        waitForPage(0)
+    }
+
+    @Test fun landscapeShowsTwoPagesAndVolumeKeysTurnThem() {
+        runBlocking { app.settings.setTwoPages(true); app.settings.setVolumeKeys(true) }
+        try {
+            instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_90)
+            open("guide.pdf")
+            waitForPage(0)
+            shoot("two-pages")
+            // Two presses at most per row: the first finishes a row that is taller than the screen.
+            compose.waitUntil("next row", WAIT) {
+                shell("input keyevent KEYCODE_VOLUME_DOWN")
+                Thread.sleep(500)
+                (onView { it?.position?.page } ?: 0) >= 2
+            }
+        } finally {
+            instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
+            runBlocking { app.settings.setTwoPages(false); app.settings.setVolumeKeys(false) }
+        }
+    }
+
+    @Test fun lockedFileAsksForItsPassword() {
+        open("locked.pdf")
+        waitForText("Password required")
+        shoot("password")
+        compose.onNode(hasSetTextAction()).performTextInput("wrong")
+        compose.onNodeWithText("Open").performScrollTo().performClick()
+        waitForText("That password doesn't match.")
+        compose.onNode(hasSetTextAction()).performTextInput("secret")
+        compose.onNodeWithText("Open").performScrollTo().performClick()
+        waitForPage(0)
+        runBlocking {
+            val fingerprint = app.database.documents().mostRecent()!!.fingerprint
+            assertTrue("no thumbnail of a locked file", !app.thumbnails.file(fingerprint).exists())
+        }
+    }
+
+    @Test fun swipeOnTheLeftEdgeDims() {
+        open("guide.pdf")
+        waitForPage(0)
+        val (w, h) = onView { it!!.width to it.height }
+        val y = onView { it!!.position.y }
+        shell("input swipe ${w / 20} ${h / 4} ${w / 20} ${h * 3 / 4} 600")
+        Thread.sleep(300)
+        shoot("dimmed")
+        assertEquals("the page must not scroll", y, onView { it!!.position.y }, 0.5f)
+        val level = runBlocking { withTimeout(WAIT) { app.settings.settings.first { it.dimLevels.isNotEmpty() } } }.dimLevels.values.first()
+        assertTrue("level $level", level < 0.6f)
+        runBlocking { app.settings.clearDimLevels() }
+    }
+
+    @Test fun settingsAndFirstLaunchQuestion() {
+        runBlocking { app.database.documents().deleteAll() }
+        launch(Intent(Intent.ACTION_MAIN).setClass(app, MainActivity::class.java))
+        waitForText("PDFs you open appear here.")
+        shoot("empty")
+        compose.onNodeWithContentDescription("Settings").performClick()
+        waitForText("App theme")
+        shoot("settings")
+        compose.onNode(hasText("Clear history")).assertExists()
+    }
+
+    @Test fun damagedFileShowsTheErrorScreen() {
+        val file = File(app.filesDir, "documents/test-broken.pdf").apply { parentFile?.mkdirs(); writeText("not a pdf") }
+        launch(
+            Intent(Intent.ACTION_VIEW, FileProvider.getUriForFile(app, "${app.packageName}.files", file), app, MainActivity::class.java)
+        )
+        waitForText("This file can't be opened")
+    }
+
+    @Test fun findsEveryKindOfInDocumentLink() = runBlocking {
+        val file = app.contentResolver.openFileDescriptor(uri("guide.pdf"), "r")!!
+        var chapters = 0
+        val links = app.outlines.load(file) { chapters = it.size }
+        assertEquals(20, chapters)
+        // Page 2 links to page 40 in six ways, of which the platform renderer reports two.
+        assertEquals("$links", 6, links.count { it.page == 1 && it.target == 39 })
+    }
+
+    @Test fun rendersInTheSandbox() = runBlocking {
+        val document = withTimeout(WAIT) { SandboxedPdfLoader(app).openDocument(uri("guide.pdf")) }
+        try {
+            assertEquals(60, document.pageCount)
+        } finally {
+            document.close()
+        }
+    }
+
+    private companion object {
+        /** Generous: CI and software emulators are slow. The app itself has no such waits. */
+        val WAIT = InstrumentationRegistry.getArguments().getString("wait")?.toLong() ?: 60_000L
+    }
+}

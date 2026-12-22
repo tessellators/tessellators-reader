@@ -27,7 +27,7 @@ compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview"
 compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
-pdf-compose = { module = "androidx.pdf:pdf-compose", version.ref = "pdf" }
+pdf-core = { module = "androidx.pdf:pdf-core", version.ref = "pdf" }
 pdf-viewer = { module = "androidx.pdf:pdf-viewer", version.ref = "pdf" }
 pdf-document-service = { module = "androidx.pdf:pdf-document-service", version.ref = "pdf" }
 room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }

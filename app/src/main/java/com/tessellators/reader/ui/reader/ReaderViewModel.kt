@@ -1,88 +1,325 @@
 package com.tessellators.reader.ui.reader
 
+import android.content.Intent
+import android.graphics.RectF
+import android.net.Uri
+import android.os.ParcelFileDescriptor
 import androidx.core.net.toUri
+import androidx.core.util.forEach
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.pdf.PdfDocument
-import androidx.pdf.PdfLoader
 import androidx.pdf.PdfPasswordException
-import com.tessellators.reader.data.DocumentDao
-import com.tessellators.reader.doc.ThumbnailStore
-import java.io.IOException
+import com.tessellators.reader.ReaderApp
+import com.tessellators.reader.data.DocumentEntity
+import com.tessellators.reader.doc.shareIntent
+import com.tessellators.reader.outline.OutlineItem
+import com.tessellators.reader.outline.PageLink
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface ReaderState {
     data object Loading : ReaderState
-    data class Ready(val document: PdfDocument, val title: String) : ReaderState
-    data object PasswordRequired : ReaderState
+    data class Ready(
+        val document: PdfDocument,
+        val title: String,
+        val firstPageWidth: Int,
+        /** Opened with a password. Such files get no thumbnail and cannot be printed. */
+        val protected: Boolean,
+    ) : ReaderState
+    /** [attempt] makes every wrong password a new state, even when Loading in between is never drawn. */
+    data class PasswordRequired(val attempt: Int) : ReaderState
     data object Failed : ReaderState
 }
+
+data class Match(val page: Int, val areas: List<RectF>)
+
+data class SearchState(
+    val query: String = "",
+    val matches: List<Match> = emptyList(),
+    val current: Int = -1,
+    val running: Boolean = false,
+    val failed: Boolean = false,
+)
 
 /**
  * Holds the open document. Scoped to the activity so it survives rotation; [bind] switches
  * documents and [release] closes the current one when the reader is left.
  */
-class ReaderViewModel(
-    private val dao: DocumentDao,
-    private val loader: PdfLoader,
-    private val thumbnails: ThumbnailStore,
-) : ViewModel() {
+class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
+
+    private val dao = app.database.documents()
 
     private val _state = MutableStateFlow<ReaderState>(ReaderState.Loading)
     val state: StateFlow<ReaderState> = _state.asStateFlow()
 
-    private var boundFingerprint: String? = null
+    /** The document's own page mode, or null for the default from Settings. */
+    private val _pageMode = MutableStateFlow<PageMode?>(null)
+    val pageMode: StateFlow<PageMode?> = _pageMode.asStateFlow()
+
+    private val _outline = MutableStateFlow<List<OutlineItem>>(emptyList())
+    val outline: StateFlow<List<OutlineItem>> = _outline.asStateFlow()
+
+    /** In-document links by page. The renderer only reports some kinds, these are all of them. */
+    private var links: Map<Int, List<PageLink>> = emptyMap()
+
+    fun linkAt(page: Int, x: Float, y: Float): PageLink? = links[page]?.firstOrNull { it.contains(x, y) }
+
+    /** null while search is closed. */
+    private val _search = MutableStateFlow<SearchState?>(null)
+    val search: StateFlow<SearchState?> = _search.asStateFlow()
+
+    /** Where to go back to after a jump, or null. */
+    private val _returnTo = MutableStateFlow<ReadingPosition?>(null)
+    val returnTo: StateFlow<ReadingPosition?> = _returnTo.asStateFlow()
+
+    var position = ReadingPosition(0)
+        private set
+    private var saved = position
+
+    private var fingerprint: String? = null
+    private var attempts = 0
     private var loadJob: Job? = null
+    private var saveJob: Job? = null
+    private var searchJob: Job? = null
 
     fun bind(fingerprint: String) {
-        if (fingerprint == boundFingerprint) return
+        if (fingerprint == this.fingerprint) return
         release()
-        boundFingerprint = fingerprint
+        this.fingerprint = fingerprint
+        load(fingerprint, password = null)
+    }
+
+    /** The password is only passed on to the renderer, never stored. */
+    fun unlock(password: String) {
+        fingerprint?.let { load(it, password) }
+    }
+
+    private fun load(fingerprint: String, password: String?) {
+        loadJob?.cancel()
         _state.value = ReaderState.Loading
         loadJob = viewModelScope.launch {
-            val entity = dao.get(fingerprint)
-            if (entity == null) {
-                _state.value = ReaderState.Failed
-                return@launch
-            }
-            val document = try {
-                loader.openDocument(entity.uri.toUri())
-            } catch (e: PdfPasswordException) {
-                _state.value = ReaderState.PasswordRequired
-                return@launch
-            } catch (e: IOException) {
-                _state.value = ReaderState.Failed
-                return@launch
-            } catch (e: SecurityException) {
-                _state.value = ReaderState.Failed
-                return@launch
-            } catch (e: IllegalArgumentException) {
-                _state.value = ReaderState.Failed
-                return@launch
-            }
-            _state.value = ReaderState.Ready(document, entity.displayName.removeSuffix(".pdf"))
-            if (entity.pageCount != document.pageCount) dao.setPageCount(fingerprint, document.pageCount)
+            var opened: PdfDocument? = null
             try {
-                thumbnails.ensure(fingerprint, document)
-            } catch (e: Exception) {
-                // A missing thumbnail is cosmetic; never fail the reader for it.
+                val entity = dao.get(fingerprint)
+                if (entity == null) {
+                    _state.value = ReaderState.Failed
+                    return@launch
+                }
+                val document = app.pdfLoader.openDocument(entity.uri.toUri(), password)
+                opened = document
+                if (document.pageCount <= 0) {
+                    document.close()
+                    _state.value = ReaderState.Failed
+                    return@launch
+                }
+                val width = document.getPageInfo(0).width
+                position = ReadingPosition(entity.lastPage, entity.pageX, entity.pageY, entity.zoom)
+                saved = position
+                _pageMode.value = PageMode.of(entity.pageMode)
+                _state.value = ReaderState.Ready(
+                    document, entity.displayName.removeSuffix(".pdf"), width, protected = password != null,
+                )
+                if (entity.pageCount != document.pageCount) dao.setPageCount(fingerprint, document.pageCount)
+            } catch (e: CancellationException) {
+                if (_state.value !is ReaderState.Ready) opened?.close()
+                throw e
+            } catch (_: PdfPasswordException) {
+                _state.value = ReaderState.PasswordRequired(if (password == null) 0 else ++attempts)
+                return@launch
+            } catch (_: Exception) {
+                // Corrupt files, revoked permissions and renderer failures all end on the same calm screen.
+                opened?.close()
+                _state.value = ReaderState.Failed
+                return@launch
+            }
+            if (password == null) afterOpening(fingerprint, opened)
+        }
+    }
+
+    private suspend fun afterOpening(fingerprint: String, document: PdfDocument) {
+        optional {
+            val file = withContext(Dispatchers.IO) { openFile(document.uri) }
+            if (file != null) {
+                links = app.outlines.load(file) { items -> _outline.value = items.filter { it.page < document.pageCount } }
+                    .filter { it.target < document.pageCount }
+                    .groupBy { it.page }
+            }
+        }
+        optional { app.thumbnails.ensure(fingerprint, document) }
+    }
+
+    /** Extras must never take the reader down with them. */
+    private suspend fun optional(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The document stays readable without a thumbnail or table of contents.
+        }
+    }
+
+    private fun openFile(uri: Uri): ParcelFileDescriptor? = app.contentResolver.openFileDescriptor(uri, "r")
+
+    // ---- Position -----------------------------------------------------------------------------
+
+    fun onMoved(position: ReadingPosition) {
+        this.position = position
+        saveJob?.cancel()
+        saveJob = viewModelScope.launch {
+            delay(SAVE_DELAY_MS)
+            savePosition()
+        }
+    }
+
+    /** Runs in the app scope, so it completes even while the activity is going away. */
+    fun savePosition() {
+        saveJob?.cancel()
+        val fp = fingerprint ?: return
+        val p = position
+        if (_state.value !is ReaderState.Ready || p == saved) return
+        saved = p
+        app.scope.launch { dao.setPosition(fp, p.page, p.x, p.y, p.zoom) }
+    }
+
+    /** Remembers where a jump started. Several jumps in a row lead back to the first start. */
+    fun onJump(from: ReadingPosition) {
+        if (_returnTo.value == null) _returnTo.value = from
+    }
+
+    fun clearReturn() {
+        _returnTo.value = null
+    }
+
+    fun setPageMode(mode: PageMode) {
+        _pageMode.value = mode
+        val fp = fingerprint ?: return
+        app.scope.launch { dao.setPageMode(fp, mode.name) }
+    }
+
+    // ---- Share, copy, print -------------------------------------------------------------------
+
+    /** Read fresh: a private copy may have replaced the original address since opening. */
+    suspend fun entity(): DocumentEntity? = fingerprint?.let { dao.get(it) }
+
+    suspend fun shareIntent(): Intent? = entity()?.shareIntent(app)
+
+    suspend fun saveCopy(to: Uri): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val from = entity()?.uri?.toUri() ?: return@withContext false
+            val input = app.contentResolver.openInputStream(from) ?: return@withContext false
+            input.use { source ->
+                val output = app.contentResolver.openOutputStream(to, "wt") ?: return@withContext false
+                output.use { source.copyTo(it) }
+            }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    // ---- Search -------------------------------------------------------------------------------
+
+    fun openSearch() {
+        if (_search.value == null) _search.value = SearchState()
+    }
+
+    fun closeSearch() {
+        searchJob?.cancel()
+        _search.value = null
+    }
+
+    /** Searches from the current page onwards, then wraps, so the nearest match appears first. */
+    fun search(query: String) {
+        searchJob?.cancel()
+        val document = (_state.value as? ReaderState.Ready)?.document ?: return
+        if (query.isBlank()) {
+            _search.value = SearchState(query)
+            return
+        }
+        _search.value = SearchState(query, running = true)
+        val from = position.page
+        searchJob = viewModelScope.launch {
+            delay(SEARCH_DELAY_MS)
+            val before = ArrayList<Match>()
+            val after = ArrayList<Match>()
+            fun publish(running: Boolean) {
+                val old = _search.value ?: return
+                val matches = before + after
+                val chosen = old.matches.getOrNull(old.current)
+                val current = when {
+                    matches.isEmpty() -> -1
+                    chosen != null -> matches.indexOfFirst { it === chosen }
+                    after.isNotEmpty() -> before.size
+                    running -> -1 // the wrap-around is still looking for the first match
+                    else -> 0
+                }
+                _search.value = old.copy(matches = matches, current = current, running = running)
+            }
+            suspend fun scan(pages: IntRange, into: MutableList<Match>) {
+                for (chunk in pages.step(CHUNK)) {
+                    val range = chunk..minOf(chunk + CHUNK - 1, pages.last)
+                    document.searchDocument(query, range).forEach { page, found ->
+                        found.forEach { into += Match(page, it.bounds) }
+                    }
+                    publish(running = true)
+                    if (before.size + after.size >= MAX_MATCHES) return
+                }
+            }
+            try {
+                scan(from..<document.pageCount, after)
+                if (from > 0) scan(0..<from, before)
+                publish(running = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _search.value = _search.value?.copy(running = false, failed = true)
             }
         }
     }
 
+    fun stepMatch(forward: Boolean) {
+        val s = _search.value ?: return
+        if (s.matches.isEmpty()) return
+        val next = if (s.current < 0) 0 else (s.current + if (forward) 1 else -1).mod(s.matches.size)
+        _search.value = s.copy(current = next)
+    }
+
+    // ---- Lifecycle ----------------------------------------------------------------------------
+
     fun release() {
+        savePosition()
         loadJob?.cancel()
-        loadJob = null
+        closeSearch()
         (_state.value as? ReaderState.Ready)?.document?.close()
         _state.value = ReaderState.Loading
-        boundFingerprint = null
+        _outline.value = emptyList()
+        links = emptyMap()
+        _pageMode.value = null
+        _returnTo.value = null
+        position = ReadingPosition(0)
+        saved = position
+        fingerprint = null
     }
 
     override fun onCleared() {
         release()
+    }
+
+    private companion object {
+        const val SAVE_DELAY_MS = 500L
+        const val SEARCH_DELAY_MS = 250L
+        const val CHUNK = 12
+        const val MAX_MATCHES = 5_000
     }
 }

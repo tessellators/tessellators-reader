@@ -2,7 +2,16 @@
 
 A minimalist, offline Android PDF reader. Kotlin, Jetpack Compose, Material 3, `androidx.pdf`.
 
-Status: beta. See `DECISIONS.md` for the reasoning behind choices.
+Status: beta. `DECISIONS.md` has the reasoning behind choices.
+
+## What it does
+
+- Opens PDFs from the file picker, "Open with" and the share sheet, and reopens the last one at the exact spot. Attachments from mail and chat get a private copy (500 MB cap, least recently opened removed first).
+- Tap for controls: page slider, go to page, contents, page overview, search, share, save a copy, print.
+- Page modes, one tap each: Original, Paper, Dark and Calm (pure black for OLED), remembered per PDF.
+- Swipe on the left edge to dim, also below the system minimum.
+- Password-protected PDFs. The password is never saved.
+- Settings: theme, default page mode, keep awake, volume keys, two pages in landscape, rotation lock, update check, clear history.
 
 ## Install on a phone
 
@@ -13,7 +22,7 @@ Status: beta. See `DECISIONS.md` for the reasoning behind choices.
 
 ## Build
 
-Requirements: JDK 21, Android SDK with platform 37 (Android Studio installs both).
+Requirements: JDK 21, Android SDK with platform 37.2 (Android Studio installs both).
 
 ```
 ./gradlew assembleDebug
@@ -37,12 +46,12 @@ Tests and lint:
 Releases are built by GitHub Actions when a `v*` tag is pushed.
 
 1. One-time: run `scripts/setup-signing.ps1` on your PC. It creates the keystore in `signing/` (git-ignored) and sets the repository secrets `READER_KEYSTORE_BASE64`, `READER_KEYSTORE_PASSWORD`, `READER_KEY_ALIAS`, `READER_KEY_PASSWORD`. Back up `signing/`.
-2. Set `reader.version` in `gradle.properties`, e.g. `0.2.0-beta`.
-3. Commit, then tag and push: `git tag v0.2.0-beta && git push origin v0.2.0-beta`.
+2. Set `reader.version` in `gradle.properties`, e.g. `0.4.1-beta`.
+3. Commit, then tag and push: `git tag v0.4.1-beta && git push origin v0.4.1-beta`. Without a PC: create a release with that new tag on GitHub's "New release" page; the workflow adds the APK to it.
 4. The workflow tests, builds a signed R8 APK, and publishes `tessellators-reader-<version>.apk`. Versions ending in `-beta` are marked pre-release.
 
 Local signed release builds read the same four values (with `READER_KEYSTORE_FILE` as a path) from environment variables or `local.properties`. Never commit them.
 
 ## Privacy
 
-No internet access, no analytics, no accounts, no storage permissions. Files are opened through the system picker or "Open with".
+No analytics, accounts, ads or storage permissions. The only network use is an optional check for new versions: off until you turn it on, at most once a day, one anonymous request to `api.github.com`. PDFs are decoded in isolated processes without permissions.

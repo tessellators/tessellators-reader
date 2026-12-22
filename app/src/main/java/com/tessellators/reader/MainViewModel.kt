@@ -4,7 +4,9 @@ import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tessellators.reader.data.DocumentDao
 import com.tessellators.reader.doc.DocumentOpener
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,11 +22,17 @@ sealed interface Screen {
 
 class MainViewModel(
     private val opener: DocumentOpener,
+    private val dao: DocumentDao,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
 
     private val _screen = MutableStateFlow(restore())
     val screen: StateFlow<Screen> = _screen.asStateFlow()
+
+    /** Settings lie on top of the current screen, so closing them returns to the same place. */
+    val settingsOpen: StateFlow<Boolean> = saved.getStateFlow(KEY_SETTINGS, false)
+
+    private var opening: Job? = null
 
     private fun restore(): Screen =
         saved.get<String>(KEY_READER)?.let { Screen.Reader(it) } ?: Screen.Recents
@@ -34,21 +42,41 @@ class MainViewModel(
         saved[KEY_READER] = (screen as? Screen.Reader)?.fingerprint
     }
 
-    fun open(uri: Uri) {
+    private fun opening(resolve: suspend () -> Screen) {
+        opening?.cancel()
+        showSettings(false)
         go(Screen.Opening)
-        viewModelScope.launch {
-            when (val r = opener.open(uri)) {
-                is DocumentOpener.Result.Opened -> go(Screen.Reader(r.fingerprint))
-                DocumentOpener.Result.Failed -> go(Screen.OpenFailed)
-            }
+        opening = viewModelScope.launch { go(resolve()) }
+    }
+
+    fun open(uri: Uri) = opening {
+        when (val r = opener.open(uri)) {
+            is DocumentOpener.Result.Opened -> Screen.Reader(r.fingerprint)
+            DocumentOpener.Result.Failed -> Screen.OpenFailed
         }
     }
 
-    fun openKnown(fingerprint: String) = go(Screen.Reader(fingerprint))
+    /** Started from the home screen: straight back to the page the user left. */
+    fun openLast() = opening {
+        dao.mostRecent()?.let { Screen.Reader(it.fingerprint) } ?: Screen.Recents
+    }
 
-    fun showRecents() = go(Screen.Recents)
+    fun openKnown(fingerprint: String) {
+        viewModelScope.launch { dao.touch(fingerprint, System.currentTimeMillis()) }
+        go(Screen.Reader(fingerprint))
+    }
+
+    fun showRecents() {
+        opening?.cancel()
+        go(Screen.Recents)
+    }
+
+    fun showSettings(open: Boolean) {
+        saved[KEY_SETTINGS] = open
+    }
 
     private companion object {
         const val KEY_READER = "reader_fingerprint"
+        const val KEY_SETTINGS = "settings_open"
     }
 }

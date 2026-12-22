@@ -6,104 +6,204 @@ import android.content.Intent
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
+import androidx.core.net.toUri
 import com.tessellators.reader.data.DocumentDao
 import com.tessellators.reader.data.DocumentEntity
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
 import java.nio.ByteBuffer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Turns an incoming URI into a known document: permission, metadata, fingerprint, database row. */
+/**
+ * Turns an incoming URI into a known document: permission, metadata, fingerprint, database row.
+ *
+ * When the permission is temporary (mail and chat attachments) the document opens at once from its
+ * original URI while a private copy is made in the background, so it stays reopenable from Recents.
+ * Copies are named by fingerprint only; an incoming file name never becomes a path.
+ */
 class DocumentOpener(
     private val context: Context,
     private val dao: DocumentDao,
+    /** Outlives screens, so leaving the reader does not abort a copy. */
+    private val appScope: CoroutineScope,
 ) {
     sealed interface Result {
         data class Opened(val fingerprint: String) : Result
         data object Failed : Result
     }
 
+    private val dir = File(context.filesDir, "documents")
+    private val copyLock = Mutex()
+
     suspend fun open(uri: Uri): Result = withContext(Dispatchers.IO) {
+        // Only other apps' content. A file:// path could point into our own storage.
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return@withContext Result.Failed
         try {
-            persistPermissionIfPossible(uri)
+            val persisted = persistPermission(uri)
             val name = displayName(uri)
-            val (size, fingerprint) = openFd(uri).use { pfd ->
-                val total = pfd.statSize
-                // A negative size means a pipe or stream; caching handles that in milestone 2.
-                if (total < 0) return@withContext Result.Failed
-                val fp = FileInputStream(pfd.fileDescriptor).channel.use { ch ->
-                    Fingerprint.compute(total) { offset, length ->
-                        val buf = ByteBuffer.allocate(length)
-                        var pos = offset
-                        while (buf.hasRemaining()) {
-                            val n = ch.read(buf, pos)
-                            if (n < 0) break
-                            pos += n
-                        }
-                        buf.array().copyOf(buf.position())
-                    }
-                }
-                total to fp
+            val pfd = context.contentResolver.openFileDescriptor(uri, "r") ?: throw IOException("No file")
+            val size = pfd.statSize
+            if (size < 0) {
+                // A pipe can be read only once, so it has to be copied before anything else.
+                openStream(pfd, name)
+            } else {
+                val fingerprint = pfd.use { fingerprint(it, size) }
+                val known = dao.get(fingerprint)
+                val cached = known?.cachedPath?.let(::File)?.takeIf { it.length() == size }
+                save(known, fingerprint, name, cached?.toUri() ?: uri, size, cached)
+                if (!persisted && cached == null) appScope.launch(Dispatchers.IO) { keepCopy(fingerprint, uri, size) }
+                Result.Opened(fingerprint)
             }
-            val now = System.currentTimeMillis()
-            val existing = dao.get(fingerprint)
-            dao.upsert(
-                existing?.copy(
-                    displayName = name,
-                    uri = uri.toString(),
-                    sizeBytes = size,
-                    lastOpenedAt = now,
-                    hidden = false,
-                ) ?: DocumentEntity(
-                    fingerprint = fingerprint,
-                    displayName = name,
-                    uri = uri.toString(),
-                    sizeBytes = size,
-                    lastOpenedAt = now,
-                )
-            )
-            Result.Opened(fingerprint)
-        } catch (e: IOException) {
-            Result.Failed
-        } catch (e: SecurityException) {
-            Result.Failed
-        } catch (e: IllegalArgumentException) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Providers of other apps can throw anything through the resolver.
             Result.Failed
         }
     }
 
-    private fun persistPermissionIfPossible(uri: Uri) {
-        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return
+    private suspend fun openStream(pfd: ParcelFileDescriptor, name: String): Result = copyLock.withLock {
+        val temp = newTemp()
         try {
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } catch (e: SecurityException) {
-            // Temporary grant (e.g. mail attachments). Milestone 2 copies these to the cache.
+            ParcelFileDescriptor.AutoCloseInputStream(pfd).use { copy(it, temp) }
+            val size = temp.length()
+            val fingerprint = ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY)
+                .use { fingerprint(it, size) }
+            val file = adopt(temp, fingerprint, size)
+            save(dao.get(fingerprint), fingerprint, name, file.toUri(), size, file)
+            Result.Opened(fingerprint)
+        } finally {
+            temp.delete()
         }
     }
 
-    private fun openFd(uri: Uri): ParcelFileDescriptor = when (uri.scheme) {
-        ContentResolver.SCHEME_FILE ->
-            ParcelFileDescriptor.open(File(requireNotNull(uri.path)), ParcelFileDescriptor.MODE_READ_ONLY)
-        else -> context.contentResolver.openFileDescriptor(uri, "r")
-            ?: throw IOException("No file descriptor for $uri")
+    private suspend fun keepCopy(fingerprint: String, uri: Uri, size: Long) = copyLock.withLock {
+        if (size > CachePolicy.CAP_BYTES) return@withLock
+        val temp = newTemp()
+        try {
+            context.contentResolver.openInputStream(uri)?.use { copy(it, temp) }
+            // Skip a file that changed while it was copied, or a history cleared in the meantime.
+            if (temp.length() == size && dao.get(fingerprint) != null) {
+                val file = adopt(temp, fingerprint, size)
+                dao.setCachedCopy(fingerprint, file.toUri().toString(), file.path)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The document stays open; it just cannot be reopened from Recents later.
+        } finally {
+            temp.delete()
+        }
+    }
+
+    private fun newTemp(): File {
+        dir.mkdirs()
+        // Leftovers of a copy that was interrupted by the process ending. Copies hold the lock.
+        dir.listFiles { f -> f.extension == "tmp" }?.forEach { it.delete() }
+        return File.createTempFile("copy", ".tmp", dir)
+    }
+
+    private fun copy(input: java.io.InputStream, to: File) {
+        to.outputStream().use { out ->
+            val buffer = ByteArray(256 * 1024)
+            var total = 0L
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                total += n
+                if (total > CachePolicy.CAP_BYTES) throw IOException("Too large to copy")
+                out.write(buffer, 0, n)
+            }
+        }
+    }
+
+    private suspend fun adopt(temp: File, fingerprint: String, size: Long): File {
+        val others = dao.cached().filter { it.fingerprint != fingerprint }
+        val evict = CachePolicy.toEvict(
+            others.map { CachePolicy.Entry(it.fingerprint, it.sizeBytes, it.lastOpenedAt) }, size,
+        )
+        for (e in evict) {
+            File(dir, "${e.fingerprint}.pdf").delete()
+            dao.forgetCachedCopy(e.fingerprint)
+        }
+        val file = File(dir, "$fingerprint.pdf")
+        if (!temp.renameTo(file)) throw IOException("Cannot store the copy")
+        return file
+    }
+
+    private suspend fun save(
+        known: DocumentEntity?, fingerprint: String, name: String, uri: Uri, size: Long, cached: File?,
+    ) {
+        val base = known ?: DocumentEntity(fingerprint, name, uri.toString(), size, lastOpenedAt = 0)
+        dao.upsert(
+            base.copy(
+                displayName = name,
+                uri = uri.toString(),
+                sizeBytes = size,
+                cachedPath = cached?.path,
+                lastOpenedAt = System.currentTimeMillis(),
+                hidden = false,
+            )
+        )
+    }
+
+    /** Deletes Recents, positions, thumbnails, private copies and saved file permissions. */
+    suspend fun clearHistory(thumbnails: ThumbnailStore) = withContext(Dispatchers.IO) {
+        copyLock.withLock {
+            dao.deleteAll()
+            dir.deleteRecursively()
+            thumbnails.clear()
+            val resolver = context.contentResolver
+            resolver.persistedUriPermissions.forEach {
+                try {
+                    resolver.releasePersistableUriPermission(it.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (_: SecurityException) {
+                    // Already revoked by its owner.
+                }
+            }
+        }
+    }
+
+    private fun persistPermission(uri: Uri): Boolean = try {
+        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        true
+    } catch (_: SecurityException) {
+        context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+    }
+
+    private fun fingerprint(pfd: ParcelFileDescriptor, size: Long): String {
+        val channel = FileInputStream(pfd.fileDescriptor).channel
+        return Fingerprint.compute(size) { offset, length ->
+            val buf = ByteBuffer.allocate(length)
+            var pos = offset
+            while (buf.hasRemaining()) {
+                val n = channel.read(buf, pos)
+                if (n < 0) break
+                pos += n
+            }
+            buf.array().copyOf(buf.position())
+        }
     }
 
     private fun displayName(uri: Uri): String {
-        if (uri.scheme == ContentResolver.SCHEME_CONTENT) {
-            try {
-                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { c ->
-                        if (c.moveToFirst()) {
-                            val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                            if (i >= 0) c.getString(i)?.takeIf { it.isNotBlank() }?.let { return it }
-                        }
-                    }
-            } catch (e: Exception) {
-                // Some providers throw on query; fall back to the path segment.
+        val name = try {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
             }
+        } catch (_: Exception) {
+            null // Some providers throw on query; fall back to the path.
         }
-        return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "Untitled.pdf"
+        return (name?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment.orEmpty())
+            .substringAfterLast('/')
+            .filterNot { it.isISOControl() }
+            .take(200)
+            .ifBlank { "Untitled.pdf" }
     }
 }

@@ -49,5 +49,10 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "tessellators-reader-$VERSION.apk"
           PRE=""
           case "$VERSION" in *-*) PRE="--prerelease";; esac
-          gh release create "$GITHUB_REF_NAME" "tessellators-reader-$VERSION.apk" \
-            --title "Tessellators Reader $VERSION" --generate-notes $PRE
+          # Exists already when the tag was made on GitHub's "New release" page.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "tessellators-reader-$VERSION.apk" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "tessellators-reader-$VERSION.apk" \
+              --title "Tessellators Reader $VERSION" --generate-notes $PRE
+          fi

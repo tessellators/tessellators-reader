@@ -16,12 +16,37 @@ interface DocumentDao {
     @Query("SELECT * FROM documents WHERE hidden = 0 ORDER BY last_opened_at DESC LIMIT 1")
     suspend fun mostRecent(): DocumentEntity?
 
+    @Query("SELECT * FROM documents WHERE cached_path IS NOT NULL")
+    suspend fun cached(): List<DocumentEntity>
+
     @Upsert
     suspend fun upsert(doc: DocumentEntity)
+
+    @Query("UPDATE documents SET last_opened_at = :now, hidden = 0 WHERE fingerprint = :fingerprint")
+    suspend fun touch(fingerprint: String, now: Long)
 
     @Query("UPDATE documents SET page_count = :pageCount WHERE fingerprint = :fingerprint")
     suspend fun setPageCount(fingerprint: String, pageCount: Int)
 
+    @Query(
+        "UPDATE documents SET last_page = :page, page_x = :x, page_y = :y, zoom = :zoom " +
+            "WHERE fingerprint = :fingerprint"
+    )
+    suspend fun setPosition(fingerprint: String, page: Int, x: Float, y: Float, zoom: Float)
+
+    @Query("UPDATE documents SET page_mode = :mode WHERE fingerprint = :fingerprint")
+    suspend fun setPageMode(fingerprint: String, mode: String)
+
+    @Query("UPDATE documents SET uri = :uri, cached_path = :path WHERE fingerprint = :fingerprint")
+    suspend fun setCachedCopy(fingerprint: String, uri: String, path: String)
+
+    /** The private copy is gone, so the entry can no longer be opened. Position and mode stay. */
+    @Query("UPDATE documents SET cached_path = NULL, hidden = 1 WHERE fingerprint = :fingerprint")
+    suspend fun forgetCachedCopy(fingerprint: String)
+
     @Query("UPDATE documents SET hidden = :hidden WHERE fingerprint = :fingerprint")
     suspend fun setHidden(fingerprint: String, hidden: Boolean)
+
+    @Query("DELETE FROM documents")
+    suspend fun deleteAll()
 }

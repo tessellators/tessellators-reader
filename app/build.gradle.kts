@@ -85,9 +85,6 @@ android {
     lint {
         abortOnError = true
         checkReleaseBuilds = true
-        // Print findings in the CI log; CI artifacts are not always reachable.
-        textReport = true
-        textOutput = File("stdout")
         // Version-bump nags are handled deliberately, not by lint.
         disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
     }
@@ -121,9 +118,8 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
 
-    implementation(libs.pdf.compose)
+    implementation(libs.pdf.core)
     implementation(libs.pdf.document.service)
-    // PdfViewer's signature references pdf-viewer types (OcrProvider); make them visible at compile time.
     implementation(libs.pdf.viewer)
 
     implementation(libs.room.runtime)

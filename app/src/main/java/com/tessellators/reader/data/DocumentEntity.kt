@@ -17,13 +17,13 @@ data class DocumentEntity(
     @ColumnInfo(name = "size_bytes") val sizeBytes: Long,
     @ColumnInfo(name = "page_count") val pageCount: Int = 0,
     @ColumnInfo(name = "last_page") val lastPage: Int = 0,
-    /** Position inside [lastPage] in PDF points, and zoom. Used from milestone 2. */
+    /** Point of [lastPage] at the top left of the viewport, in PDF points, and zoom (0 = never saved). */
     @ColumnInfo(name = "page_x") val pageX: Float = 0f,
     @ColumnInfo(name = "page_y") val pageY: Float = 0f,
     val zoom: Float = 0f,
-    /** Page mode override for this document (null = global default). Used from milestone 4. */
+    /** Page mode override for this document (null = global default). */
     @ColumnInfo(name = "page_mode") val pageMode: String? = null,
-    /** Path of a private copy when the source URI could not be persisted. Used from milestone 2. */
+    /** Path of a private copy when the source URI could not be persisted. */
     @ColumnInfo(name = "cached_path") val cachedPath: String? = null,
     @ColumnInfo(name = "last_opened_at") val lastOpenedAt: Long,
     /** Removed from the Recents list by the user. The file and position are kept. */

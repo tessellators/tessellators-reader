@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
 
 /** Small first-page thumbnails for Recents, stored as WebP in app-private storage. */
 class ThumbnailStore(context: Context) {
-    private val dir = File(context.filesDir, "thumbs").apply { mkdirs() }
+    private val dir = File(context.filesDir, "thumbs")
 
     fun file(fingerprint: String) = File(dir, "$fingerprint.webp")
 
@@ -42,6 +42,7 @@ class ThumbnailStore(context: Context) {
                 drawColor(Color.WHITE)
                 drawBitmap(rendered, 0f, 0f, null)
             }
+            dir.mkdirs()
             val tmp = File(dir, "$fingerprint.tmp")
             tmp.outputStream().use { flat.compress(Bitmap.CompressFormat.WEBP_LOSSY, 85, it) }
             tmp.renameTo(f)
@@ -49,8 +50,8 @@ class ThumbnailStore(context: Context) {
         }
     }
 
-    fun delete(fingerprint: String) {
-        file(fingerprint).delete()
+    fun clear() {
+        dir.listFiles()?.forEach { it.delete() }
     }
 
     private companion object {

@@ -1,0 +1,84 @@
+package com.tessellators.reader.outline
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
+import android.os.ParcelFileDescriptor
+import android.os.RemoteException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** Asks the isolated [OutlineService] for the outline and the in-document links of a file. */
+class OutlineLoader(private val context: Context) {
+
+    /** Calls [onOutline] on the main thread as soon as the outline is known, then returns the links. */
+    suspend fun load(file: ParcelFileDescriptor, onOutline: (List<OutlineItem>) -> Unit): List<PageLink> {
+        val result = CompletableDeferred<List<PageLink>>()
+        val replies = Messenger(Handler(Looper.getMainLooper()) {
+            when {
+                result.isCompleted -> Unit // timed out or closed
+                it.what == OutlineService.WHAT_OUTLINE -> onOutline(readOutline(it.data))
+                else -> result.complete(readLinks(it.data))
+            }
+            true
+        })
+        val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, service: IBinder) {
+                val request = Message.obtain().apply {
+                    data = Bundle().apply { putParcelable(OutlineService.KEY_FILE, file) }
+                    replyTo = replies
+                }
+                try {
+                    Messenger(service).send(request)
+                } catch (_: RemoteException) {
+                    result.complete(emptyList())
+                }
+            }
+
+            override fun onServiceDisconnected(name: ComponentName) {
+                result.complete(emptyList())
+            }
+
+            override fun onNullBinding(name: ComponentName) {
+                result.complete(emptyList())
+            }
+        }
+        return try {
+            val bound = context.bindService(
+                Intent(context, OutlineService::class.java), connection, Context.BIND_AUTO_CREATE,
+            )
+            if (bound) withTimeoutOrNull(TIMEOUT_MS) { result.await() }.orEmpty() else emptyList()
+        } finally {
+            result.cancel()
+            context.unbindService(connection)
+            file.close()
+        }
+    }
+
+    private fun readLinks(data: Bundle): List<PageLink> {
+        val pages = data.getIntArray(OutlineService.KEY_PAGES) ?: return emptyList()
+        val targets = data.getIntArray(OutlineService.KEY_TARGETS) ?: return emptyList()
+        val areas = data.getFloatArray(OutlineService.KEY_AREAS) ?: return emptyList()
+        if (targets.size != pages.size || areas.size != pages.size * 5) return emptyList()
+        return pages.indices.map { PageLink(pages[it], areas.slice(it * 5 until it * 5 + 4), targets[it], areas[it * 5 + 4]) }
+    }
+
+    private fun readOutline(data: Bundle): List<OutlineItem> {
+        val titles = data.getStringArray(OutlineService.KEY_TITLES) ?: return emptyList()
+        val levels = data.getIntArray(OutlineService.KEY_LEVELS) ?: return emptyList()
+        val pages = data.getIntArray(OutlineService.KEY_PAGES) ?: return emptyList()
+        if (levels.size != titles.size || pages.size != titles.size) return emptyList()
+        return titles.indices.map { OutlineItem(titles[it], levels[it], pages[it]) }
+    }
+
+    private companion object {
+        const val TIMEOUT_MS = 20_000L
+    }
+}

@@ -1,0 +1,104 @@
+package com.tessellators.reader.settings
+
+import android.content.Context
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.tessellators.reader.ui.reader.DefaultPageMode
+import com.tessellators.reader.ui.reader.PageMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+enum class AppTheme { System, Light, Dark }
+
+data class Settings(
+    val theme: AppTheme = AppTheme.System,
+    val defaultPageMode: DefaultPageMode = DefaultPageMode.MatchSystem,
+    val keepAwake: Boolean = true,
+    val volumeKeys: Boolean = false,
+    val dimGesture: Boolean = true,
+    /** Two pages side by side when the window is wider than tall. */
+    val twoPages: Boolean = false,
+    val lockRotation: Boolean = false,
+    /** null until the user has answered the question at first launch. */
+    val updateChecks: Boolean? = null,
+    val lastUpdateCheck: Long = 0,
+    /** Newest version seen by the last check, e.g. "0.5.0-beta". */
+    val availableUpdate: String? = null,
+    /** Dim level per page mode. No entry means the system brightness is left alone. */
+    val dimLevels: Map<PageMode, Float> = emptyMap(),
+)
+
+private val Context.dataStore by preferencesDataStore(
+    name = "settings",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
+
+class SettingsStore(context: Context) {
+    private val store = context.dataStore
+
+    val settings: Flow<Settings> = store.data.map(::read)
+
+    suspend fun setTheme(value: AppTheme) = store.edit { it[THEME] = value.name }.let {}
+    suspend fun setDefaultPageMode(value: DefaultPageMode) = store.edit { it[PAGE_MODE] = value.name }.let {}
+    suspend fun setKeepAwake(value: Boolean) = store.edit { it[KEEP_AWAKE] = value }.let {}
+    suspend fun setVolumeKeys(value: Boolean) = store.edit { it[VOLUME_KEYS] = value }.let {}
+
+    suspend fun setDimGesture(value: Boolean) = store.edit { it[DIM_GESTURE] = value }.let {}
+    suspend fun setTwoPages(value: Boolean) = store.edit { it[TWO_PAGES] = value }.let {}
+    suspend fun setLockRotation(value: Boolean) = store.edit { it[LOCK_ROTATION] = value }.let {}
+
+    suspend fun setUpdateChecks(value: Boolean) {
+        store.edit {
+            it[UPDATE_CHECKS] = value
+            if (!value) { it.remove(LAST_CHECK); it.remove(AVAILABLE) }
+        }
+    }
+
+    suspend fun setUpdateResult(checkedAt: Long, available: String?) {
+        store.edit {
+            it[LAST_CHECK] = checkedAt
+            if (available == null) it.remove(AVAILABLE) else it[AVAILABLE] = available
+        }
+    }
+
+    suspend fun setDimLevel(mode: PageMode, level: Float) = store.edit { it[dimKey(mode)] = level }.let {}
+
+    suspend fun clearDimLevels() {
+        store.edit { prefs -> PageMode.entries.forEach { prefs.remove(dimKey(it)) } }
+    }
+
+    private fun read(p: Preferences) = Settings(
+        theme = AppTheme.entries.firstOrNull { it.name == p[THEME] } ?: AppTheme.System,
+        defaultPageMode = DefaultPageMode.entries.firstOrNull { it.name == p[PAGE_MODE] } ?: DefaultPageMode.MatchSystem,
+        keepAwake = p[KEEP_AWAKE] ?: true,
+        volumeKeys = p[VOLUME_KEYS] ?: false,
+        dimGesture = p[DIM_GESTURE] ?: true,
+        twoPages = p[TWO_PAGES] ?: false,
+        lockRotation = p[LOCK_ROTATION] ?: false,
+        updateChecks = p[UPDATE_CHECKS],
+        lastUpdateCheck = p[LAST_CHECK] ?: 0,
+        availableUpdate = p[AVAILABLE],
+        dimLevels = buildMap { PageMode.entries.forEach { mode -> p[dimKey(mode)]?.let { put(mode, it) } } },
+    )
+
+    private companion object {
+        val THEME = stringPreferencesKey("theme")
+        val PAGE_MODE = stringPreferencesKey("page_mode")
+        val KEEP_AWAKE = booleanPreferencesKey("keep_awake")
+        val VOLUME_KEYS = booleanPreferencesKey("volume_keys")
+        val DIM_GESTURE = booleanPreferencesKey("dim_gesture")
+        val TWO_PAGES = booleanPreferencesKey("two_pages")
+        val LOCK_ROTATION = booleanPreferencesKey("lock_rotation")
+        val UPDATE_CHECKS = booleanPreferencesKey("update_checks")
+        val LAST_CHECK = longPreferencesKey("last_update_check")
+        val AVAILABLE = stringPreferencesKey("available_update")
+        fun dimKey(mode: PageMode) = floatPreferencesKey("dim_${mode.name}")
+    }
+}

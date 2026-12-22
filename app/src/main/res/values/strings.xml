@@ -1,17 +1,111 @@
 <resources>
     <string name="app_name">Tessellators Reader</string>
     <string name="open_file">Open file</string>
+    <string name="cancel">Cancel</string>
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+    <string name="settings">Settings</string>
+
+    <!-- Recents -->
     <string name="recents_title">Recent</string>
     <string name="recents_empty">PDFs you open appear here.</string>
+    <string name="filter_hint">Find a PDF</string>
+    <string name="filter_none">No PDF with that name.</string>
     <string name="page_x_of_y">Page %1$d of %2$d</string>
     <string name="remove_from_recents">Remove from recents</string>
     <string name="removed_from_recents">Removed from recents</string>
     <string name="undo">Undo</string>
+    <string name="thumbnail_description">First page of %1$s</string>
+    <string name="update_available">Version %1$s is available</string>
+    <string name="update_view">View</string>
+
+    <!-- Opening and errors -->
     <string name="loading">Opening</string>
     <string name="error_title">This file can\'t be opened</string>
     <string name="error_body">It may be damaged, not a PDF, or no longer available.</string>
     <string name="error_back">Back to recents</string>
     <string name="password_title">Password required</string>
-    <string name="password_body">This PDF is protected. Password entry arrives in a later beta.</string>
-    <string name="thumbnail_description">First page of %1$s</string>
+    <string name="password_body">This PDF is protected. The password is used once and never saved.</string>
+    <string name="password_label">Password</string>
+    <string name="password_wrong">That password doesn\'t match.</string>
+    <string name="password_open">Open</string>
+
+    <!-- Reader -->
+    <string name="page_mode_button">Page mode: %1$s. Switch to %2$s</string>
+    <string name="mode_match_system">Match system</string>
+    <string name="mode_original">Original</string>
+    <string name="mode_paper">Paper</string>
+    <string name="mode_dark">Dark</string>
+    <string name="mode_calm">Calm</string>
+    <string name="more">More options</string>
+    <string name="contents">Contents</string>
+    <string name="contents_page">%1$s, page %2$d</string>
+    <string name="pages">Pages</string>
+    <string name="page_n">Page %1$d</string>
+    <string name="search">Search</string>
+    <string name="share">Share</string>
+    <string name="save_copy">Save a copy</string>
+    <string name="save_copy_done">Copy saved.</string>
+    <string name="save_copy_failed">The copy couldn\'t be saved.</string>
+    <string name="print">Print</string>
+    <string name="page_slider">Page</string>
+    <string name="page_counter">%1$d / %2$d</string>
+    <string name="go_to_page">Go to page</string>
+    <string name="go_to_page_range">1 to %1$d</string>
+    <string name="go">Go</string>
+    <string name="back_to_page">Back to %1$d</string>
+    <string name="search_hint">Search in document</string>
+    <string name="search_count">%1$d of %2$d</string>
+    <string name="search_running">Searching</string>
+    <string name="search_none">No matches</string>
+    <string name="search_previous">Previous match</string>
+    <string name="search_next">Next match</string>
+    <string name="search_failed">Search isn\'t available for this file.</string>
+    <string name="link_title">Open this link?</string>
+    <string name="link_open">Open</string>
+    <string name="link_blocked">This link type isn\'t supported.</string>
+    <string name="link_no_app">No app can open this link.</string>
+    <string name="share_failed">This file can\'t be shared.</string>
+    <string name="print_failed">This file can\'t be printed.</string>
+    <string name="print_protected">Android can\'t print password-protected PDFs.</string>
+
+    <!-- Settings -->
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_reading">Reading</string>
+    <string name="settings_updates">Updates</string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="theme">App theme</string>
+    <string name="theme_system">Match system</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="default_page_mode">Default page mode</string>
+    <string name="default_page_mode_body">For PDFs where you haven\'t picked one</string>
+    <string name="keep_awake">Keep screen awake</string>
+    <string name="keep_awake_body">While a PDF is open</string>
+    <string name="volume_keys">Volume keys turn pages</string>
+    <string name="two_pages">Two pages in landscape</string>
+    <string name="two_pages_body">Side by side when the screen is wider than tall</string>
+    <string name="lock_rotation">Lock rotation</string>
+    <string name="lock_rotation_body">Keep the current orientation while reading</string>
+    <string name="dim_gesture">Swipe to dim</string>
+    <string name="dim_gesture_body">Swipe up or down on the left edge of a page</string>
+    <string name="reset_brightness">Reset reader brightness</string>
+    <string name="reset_brightness_body">Go back to the system brightness</string>
+    <string name="update_checks">Check for updates</string>
+    <string name="update_checks_body">Asks GitHub once a day. This is the app\'s only internet use.</string>
+    <string name="update_check_now">Check now</string>
+    <string name="update_checking">Checking</string>
+    <string name="update_current">You have the latest version.</string>
+    <string name="update_failed">GitHub couldn\'t be reached.</string>
+    <string name="update_not_public">Releases aren\'t public yet.</string>
+    <string name="update_prompt_title">Check for updates?</string>
+    <string name="update_prompt_body">The app can ask GitHub once a day whether a new version is out. Nothing about you or your files is sent. You can change this in Settings.</string>
+    <string name="update_prompt_yes">Turn on</string>
+    <string name="update_prompt_no">Keep offline</string>
+    <string name="clear_history">Clear history</string>
+    <string name="clear_history_body">Recents, reading positions, thumbnails and private copies</string>
+    <string name="clear_history_confirm_title">Clear history?</string>
+    <string name="clear_history_confirm_body">Your PDF files stay where they are. PDFs that came from mail or chat will need to be opened from there again.</string>
+    <string name="clear">Clear</string>
+    <string name="version">Version %1$s</string>
 </resources>
