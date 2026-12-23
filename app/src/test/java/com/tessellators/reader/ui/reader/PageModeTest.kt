@@ -41,9 +41,6 @@ class PageModeTest {
         assertTrue("blue stays blue", b2 > r2 && b2 > g2)
     }
 
-    @Test fun cyclesThroughAllModes() =
-        assertEquals(PageMode.entries, generateSequence(PageMode.Original) { it.next() }.take(PageMode.entries.size).toList())
-
     @Test fun matchSystemFollowsTheTheme() {
         assertEquals(PageMode.Dark, DefaultPageMode.MatchSystem.resolve(systemDark = true))
         assertEquals(PageMode.Original, DefaultPageMode.MatchSystem.resolve(systemDark = false))

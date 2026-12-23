@@ -12,8 +12,11 @@ import androidx.pdf.PdfDocument
 import androidx.pdf.PdfPasswordException
 import com.tessellators.reader.ReaderApp
 import com.tessellators.reader.data.DocumentEntity
+import com.tessellators.reader.doc.pageImageIntent
+import com.tessellators.reader.doc.renderPage
 import com.tessellators.reader.doc.shareIntent
 import com.tessellators.reader.outline.OutlineItem
+import com.tessellators.reader.outline.PageImage
 import com.tessellators.reader.outline.PageLink
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +74,58 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
     private var links: Map<Int, List<PageLink>> = emptyMap()
 
     fun linkAt(page: Int, x: Float, y: Float): PageLink? = links[page]?.firstOrNull { it.contains(x, y) }
+
+    /** Images by page, null until the file has been looked through. */
+    private val _images = MutableStateFlow<Map<Int, List<PageImage>>?>(null)
+    val images: StateFlow<Map<Int, List<PageImage>>?> = _images.asStateFlow()
+    private val photos = HashMap<Int, List<RectF>>()
+
+    /** The images of a page that are photos, in PDF points. Pages without images are never drawn for this. */
+    suspend fun photos(page: Int): List<RectF> {
+        photos[page]?.let { return it }
+        val document = (_state.value as? ReaderState.Ready)?.document ?: return emptyList()
+        val images = _images.value?.get(page) ?: return emptyList()
+        val info = try {
+            document.getPageInfo(page)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        val look = look(document, page) ?: return emptyList()
+        val w = info.width.toFloat()
+        val h = info.height.toFloat()
+        return withContext(Dispatchers.Default) {
+            images.map { it.area }
+                .filter { (l, t, r, b) -> look.isPhoto(l / w, t / h, r / w, b / h) }
+                .map { (l, t, r, b) -> RectF(l, t, r, b) }
+        }.also { if (_state.value.let { s -> s is ReaderState.Ready && s.document === document }) photos[page] = it }
+    }
+
+    /** Left and right edge of the content of [page] and the next one, in PDF points. */
+    suspend fun contentEdges(page: Int): ClosedFloatingPointRange<Float>? {
+        val document = (_state.value as? ReaderState.Ready)?.document ?: return null
+        // Books often mirror their margins, so one page alone would cut off the other.
+        val edges = (page..minOf(page + 1, document.pageCount - 1)).mapNotNull { p ->
+            val width = try {
+                document.getPageInfo(p).width.toFloat()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return@mapNotNull null
+            }
+            look(document, p)?.let { withContext(Dispatchers.Default) { it.contentEdges() } }
+                ?.let { it.start * width to it.endInclusive * width }
+        }
+        return if (edges.isEmpty()) null else edges.minOf { it.first }..edges.maxOf { it.second }
+    }
+
+    private suspend fun look(document: PdfDocument, page: Int): PageLook? {
+        val small = document.renderPage(page, LOOK_WIDTH) ?: return null
+        val pixels = IntArray(small.width * small.height)
+        small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
+        return PageLook(pixels, small.width, small.height)
+    }
 
     /** null while search is closed. */
     private val _search = MutableStateFlow<SearchState?>(null)
@@ -148,9 +203,11 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
         optional {
             val file = withContext(Dispatchers.IO) { openFile(document.uri) }
             if (file != null) {
-                links = app.outlines.load(file) { items -> _outline.value = items.filter { it.page < document.pageCount } }
-                    .filter { it.target < document.pageCount }
-                    .groupBy { it.page }
+                _images.value = app.outlines.load(
+                    file,
+                    onOutline = { items -> _outline.value = items.filter { it.page < document.pageCount } },
+                    onLinks = { all -> links = all.filter { it.target < document.pageCount }.groupBy { it.page } },
+                ).groupBy { it.page }
             }
         }
         optional { app.thumbnails.ensure(fingerprint, document) }
@@ -211,6 +268,9 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
     suspend fun entity(): DocumentEntity? = fingerprint?.let { dao.get(it) }
 
     suspend fun shareIntent(): Intent? = entity()?.shareIntent(app)
+
+    suspend fun pageImageIntent(page: Int): Intent? =
+        (_state.value as? ReaderState.Ready)?.run { document.pageImageIntent(app, title, page) }
 
     suspend fun saveCopy(to: Uri): Boolean = withContext(Dispatchers.IO) {
         try {
@@ -305,6 +365,8 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
         _state.value = ReaderState.Loading
         _outline.value = emptyList()
         links = emptyMap()
+        _images.value = null
+        photos.clear()
         _pageMode.value = null
         _returnTo.value = null
         position = ReadingPosition(0)
@@ -320,6 +382,7 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
         const val SAVE_DELAY_MS = 500L
         const val SEARCH_DELAY_MS = 250L
         const val CHUNK = 12
+        const val LOOK_WIDTH = 240
         const val MAX_MATCHES = 5_000
     }
 }

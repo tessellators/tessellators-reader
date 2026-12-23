@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface DocumentDao {
-    @Query("SELECT * FROM documents WHERE hidden = 0 ORDER BY last_opened_at DESC")
+    @Query("SELECT * FROM documents WHERE hidden = 0 ORDER BY pinned DESC, last_opened_at DESC")
     fun recents(): Flow<List<DocumentEntity>>
 
     @Query("SELECT * FROM documents WHERE fingerprint = :fingerprint")
@@ -46,6 +46,9 @@ interface DocumentDao {
 
     @Query("UPDATE documents SET hidden = :hidden WHERE fingerprint = :fingerprint")
     suspend fun setHidden(fingerprint: String, hidden: Boolean)
+
+    @Query("UPDATE documents SET pinned = :pinned WHERE fingerprint = :fingerprint")
+    suspend fun setPinned(fingerprint: String, pinned: Boolean)
 
     @Query("DELETE FROM documents")
     suspend fun deleteAll()

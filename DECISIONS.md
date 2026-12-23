@@ -10,8 +10,8 @@ One line per non-obvious choice. Newest at the bottom.
 - Room schema already has position, page-mode and cache columns so later milestones need no migration.
 - Removing from Recents only sets `hidden`; reopening the file unhides it and keeps its position.
 - Room 2.8.5 over Room 3.x: stable, Android-only app, no need for KMP.
-- System font instead of bundled Inter: 0 KB, follows user font scaling. Small M3 styles raised to 14 sp minimum.
-- Dynamic colour off: one warm amber accent by design.
+- Inter, as in Tessellators Player (replaces the system font of the first betas): one variable file cut down to Latin, Greek and Cyrillic, 250 KB. Other scripts fall back to the system font. Small M3 styles raised to 14 sp minimum.
+- Dynamic colour off: the violet, pink and gold tiles of Tessellators Player (replaces the amber of the first betas). Paper mode gets its own warm controls.
 - Built-in Kotlin of AGP 9; `org.jetbrains.kotlin.android` is declared `apply false` only to pin KGP 2.5.0.
 - Versioning: `MAJOR.MINOR.PATCH-beta`, no counter; fixes bump PATCH (0.1.0-beta, 0.1.1-beta). Valid SemVer, so 0.1.0-beta < 0.1.0. `versionCode = major*1e6 + minor*1e4 + patch*100 + (1 beta, 2 final)`.
 - Releases are built and signed only by GitHub Actions from `v*` tags; the keystore never enters the repo.
@@ -22,7 +22,7 @@ One line per non-obvious choice. Newest at the bottom.
 - A position is page + point + zoom relative to fitting the width, so it survives rotation. Zoom 0 means never saved.
 - The page is covered until the saved position is laid out; otherwise page 1 flashes by.
 - Current page is the first one showing at least half of itself; the last page wins once its end is visible.
-- Page modes are colour matrices in a `RenderEffect` on the view. Two chained matrices, because the clamp in between keeps Calm below its text colour.
+- Page modes are colour matrices on layers while the page is drawn, which allows a second pass for photos. Two chained matrices, because the clamp in between keeps Calm below its text colour.
 - System bars hide together with the controls in every mode, not only Calm: otherwise the clock sits on top of the text.
 - Dimming is handled in `dispatchTouchEvent`; brightness and overlay are set without recomposition. With no swipe yet, the system brightness is left alone. Settings can reset it.
 - Attachments open from their temporary URI at once while the private copy is written in the background.
@@ -33,3 +33,11 @@ One line per non-obvious choice. Newest at the bottom.
 - With TalkBack on, controls stay visible; finding them must not depend on a timed tap.
 - Emulator tests also run on pull requests; they open the app with real PDFs.
 - In-document links the platform renderer does not report (direct `/Dest` and `/Fit` targets, common in Word exports) come from the outline parser, in the same isolated process.
+- Icon: Prism Book, the four tiles of the Player's Prism Play folded into an open book.
+- `ReaderTheme` sets the text colour itself: screens without a `Surface` had black text in the dark theme.
+- Android has neither a setting nor a request for a default PDF app. The app opens its own guide PDF through the system's "Open with" question, where "Always" sets the default. Another app's default has to be cleared on that app's page first.
+- PDFs sent as `application/octet-stream` are accepted only when their address ends in `.pdf`; otherwise the app would offer itself for every unknown file.
+- Photos in Dark and Calm: the outline parser also finds where images are drawn, then a 240 px rendering tells photos from charts and scans. The library's own image list needs a newer Android and sends every full bitmap across processes.
+- Rotated images and images behind a complex clip stay inverted: their area is not a rectangle.
+- "Fit text to screen width" zooms to the content of the current and the next page. The library cannot crop pages.
+- Pinned PDFs keep their private copy even when space is needed for others.

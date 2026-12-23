@@ -2,6 +2,10 @@ package com.tessellators.reader.ui.reader
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
 import android.util.SparseArray
@@ -51,6 +55,29 @@ class ReaderPdfView(
     }
 
     var dimGesture = true
+
+    /** How pages are coloured. Applied while drawing, so switching never renders a page again. */
+    var mode = PageMode.Original
+        set(value) {
+            if (field == value) return
+            field = value
+            filters = value.matrices.map { m -> Paint().apply { colorFilter = ColorMatrixColorFilter(ColorMatrix(m)) } }
+            photoPaint = value.photoLight?.let { light ->
+                Paint().apply { colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setScale(light, light, light, 1f) }) }
+            }
+            invalidate()
+        }
+    private var filters = emptyList<Paint>()
+    private var photoPaint: Paint? = null
+
+    /** Areas in PDF points that keep their own colours in the inverted modes, by page. */
+    private val photos = SparseArray<List<RectF>>()
+
+    fun setPhotos(page: Int, areas: List<RectF>) {
+        if (photos[page].orEmpty() == areas) return
+        photos.put(page, areas)
+        invalidate()
+    }
 
     private val spans = ArrayList<PageSpan>()
     private val rects = SparseArray<RectF>()
@@ -114,6 +141,34 @@ class ReaderPdfView(
         fastScrollVisibility = FastScrollVisibility.ALWAYS_HIDE
     }
 
+    // ---- Colours ------------------------------------------------------------------------------
+
+    @SuppressLint("DrawAllocation", "WrongCall")
+    override fun onDraw(canvas: Canvas) {
+        if (filters.isEmpty()) return super.onDraw(canvas)
+        val left = scrollX.toFloat()
+        val top = scrollY.toFloat()
+        // One layer inside the other: the first matrix has to be applied first.
+        filters.asReversed().forEach { canvas.saveLayer(left, top, left + width, top + height, it) }
+        super.onDraw(canvas)
+        repeat(filters.size) { canvas.restore() }
+
+        val paint = photoPaint ?: return
+        rects.forEach { page, _ ->
+            photos[page].orEmpty().forEach { area ->
+                val from = pdfToViewPoint(PdfPoint(page, area.left, area.top))
+                val to = pdfToViewPoint(PdfPoint(page, area.right, area.bottom))
+                if (from != null && to != null && to.x > 0 && to.y > 0 && from.x < width && from.y < height) {
+                    val shown = RectF(from.x + left, from.y + top, to.x + left, to.y + top)
+                    canvas.saveLayer(shown, paint)
+                    canvas.clipRect(shown)
+                    super.onDraw(canvas)
+                    canvas.restore()
+                }
+            }
+        }
+    }
+
     // ---- Position -----------------------------------------------------------------------------
 
     /** Goes to an exact position. Pages that are not laid out yet are waited for by the library. */
@@ -127,6 +182,11 @@ class ReaderPdfView(
     }
 
     fun moveToPage(page: Int) = moveTo(ReadingPosition(page, x = position.x))
+
+    /** Makes a vertical strip of the page, in PDF points, as wide as the screen. */
+    fun fitWidth(left: Float, right: Float) = moveTo(
+        position.copy(x = left, zoom = (firstPageWidth / (right - left)).coerceAtLeast(1f))
+    )
 
     /** Scrolls so that the area is comfortably visible, unless it already is. */
     fun reveal(page: Int, area: RectF) {

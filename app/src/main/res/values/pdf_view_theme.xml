@@ -1,7 +1,7 @@
 <resources>
     <!-- Only for the PDF library's own Snackbar, which needs a Material Components theme. -->
     <style name="PdfViewTheme" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="colorAccent">#FFB07A35</item>
-        <item name="colorPrimary">#FFB07A35</item>
+        <item name="colorAccent">#FF8B6CFF</item>
+        <item name="colorPrimary">#FF8B6CFF</item>
     </style>
 </resources>

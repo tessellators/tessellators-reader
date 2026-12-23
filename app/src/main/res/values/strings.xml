@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">Tessellators Reader</string>
-    <string name="open_file">Open file</string>
+    <string name="open_file">Open a PDF</string>
     <string name="cancel">Cancel</string>
     <string name="back">Back</string>
     <string name="close">Close</string>
@@ -15,7 +15,13 @@
     <string name="remove_from_recents">Remove from recents</string>
     <string name="removed_from_recents">Removed from recents</string>
     <string name="undo">Undo</string>
-    <string name="thumbnail_description">First page of %1$s</string>
+    <string name="continue_reading">Continue reading</string>
+    <string name="pinned">Pinned</string>
+    <string name="earlier">Earlier</string>
+    <string name="pin">Pin to top</string>
+    <string name="unpin">Unpin</string>
+    <string name="options_for">Options for %1$s</string>
+    <string name="recents_empty_body">They stay on this phone, and each one reopens where you stopped.</string>
     <string name="update_available">Version %1$s is available</string>
     <string name="update_view">View</string>
 
@@ -31,8 +37,13 @@
     <string name="password_open">Open</string>
 
     <!-- Reader -->
-    <string name="page_mode_button">Page mode: %1$s. Switch to %2$s</string>
-    <string name="mode_match_system">Match system</string>
+    <string name="page_mode">Page mode</string>
+    <string name="fit_text">Fit text to screen width</string>
+    <string name="fit_page">Show whole page width</string>
+    <string name="fit_none">This page has no wide margins.</string>
+    <string name="share_page">Share page as image</string>
+    <string name="mode_auto">Auto</string>
+    <string name="mode_sample" translatable="false">Aa</string>
     <string name="mode_original">Original</string>
     <string name="mode_paper">Paper</string>
     <string name="mode_dark">Dark</string>
@@ -75,11 +86,21 @@
     <string name="settings_updates">Updates</string>
     <string name="settings_privacy">Privacy</string>
     <string name="theme">App theme</string>
-    <string name="theme_system">Match system</string>
+    <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="default_page_mode">Default page mode</string>
-    <string name="default_page_mode_body">For PDFs where you haven\'t picked one</string>
+    <string name="default_page_mode_body">For PDFs where you haven\'t picked one. Auto follows the phone.</string>
+    <string name="keep_photos">Natural photos</string>
+    <string name="keep_photos_body">Photos keep their colours in Dark and Calm</string>
+    <string name="default_app">Make this your PDF app</string>
+    <string name="default_app_body">Android asks which app to use. Choose Tessellators Reader, then Always.</string>
+    <string name="default_app_ours">Your PDF app</string>
+    <string name="default_app_ours_body">PDFs open here. Some apps, such as Drive, still use their own viewer.</string>
+    <string name="default_app_other_body">%1$s opens PDFs now. Tap, choose Clear default preferences, then come back here.</string>
+    <string name="default_app_set">Set up</string>
+    <string name="not_now">Not now</string>
+    <string name="guide_name" translatable="false">Tessellators Reader guide.pdf</string>
     <string name="keep_awake">Keep screen awake</string>
     <string name="keep_awake_body">While a PDF is open</string>
     <string name="volume_keys">Volume keys turn pages</string>

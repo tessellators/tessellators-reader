@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark without margins, for use inside the app. Light and dark follow the app theme. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="52" android:viewportHeight="52">
+  <group android:translateX="-28" android:translateY="-28">
+    <path android:fillColor="#FF8B6CFF" android:strokeColor="#FF8B6CFF" android:strokeWidth="2.40" android:strokeLineJoin="round"
+        android:pathData="M33.30,42.30 L33.30,63.93 L48.85,70.01 Z" />
+    <path android:fillColor="#FFFF5FA2" android:strokeColor="#FFFF5FA2" android:strokeWidth="2.40" android:strokeLineJoin="round"
+        android:pathData="M36.15,37.99 L51.70,65.70 L51.70,44.07 Z" />
+    <path android:fillColor="#FFFFC94D" android:strokeColor="#FFFFC94D" android:strokeWidth="2.40" android:strokeLineJoin="round"
+        android:pathData="M74.70,42.30 L74.70,63.93 L59.15,70.01 Z" />
+    <path android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.40" android:strokeLineJoin="round"
+        android:pathData="M71.85,37.99 L56.30,65.70 L56.30,44.07 Z" />
+  </group>
+</vector>

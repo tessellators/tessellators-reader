@@ -16,7 +16,7 @@ import androidx.core.os.BundleCompat
 import java.io.IOException
 
 /**
- * Parses outlines and links in an isolated process: no permissions, no network, no app storage. It only sees
+ * Parses outlines, links and image places in an isolated process: no permissions, no network, no app storage. It only sees
  * the one file descriptor it is handed, so a malicious PDF has nothing to reach.
  */
 class OutlineService : Service() {
@@ -35,9 +35,10 @@ class OutlineService : Service() {
         val fd = BundleCompat.getParcelable(message.data, KEY_FILE, ParcelFileDescriptor::class.java) ?: return true
         fd.use {
             val parser = PdfOutlineParser(FileSource(it))
-            // Two replies, so that a file with many links does not delay its contents.
+            // Three replies, so that a file with many links or images does not delay its contents.
             reply(message.replyTo, WHAT_OUTLINE, outline(parser.parse()))
             reply(message.replyTo, WHAT_LINKS, links(parser.links()))
+            reply(message.replyTo, WHAT_IMAGES, images(parser.images()))
         }
         return true
     }
@@ -60,6 +61,11 @@ class OutlineService : Service() {
             val link = links[i / 5]
             if (i % 5 < 4) link.area[i % 5] else link.targetY
         })
+    }
+
+    private fun images(images: List<PageImage>) = Bundle().apply {
+        putIntArray(KEY_PAGES, IntArray(images.size) { images[it].page })
+        putFloatArray(KEY_AREAS, FloatArray(images.size * 4) { i -> images[i / 4].area[i % 4] })
     }
 
     private fun reply(to: Messenger?, what: Int, content: Bundle) {
@@ -94,10 +100,11 @@ class OutlineService : Service() {
         const val KEY_LEVELS = "levels"
         const val KEY_PAGES = "pages"
         const val KEY_TARGETS = "targets"
-        /** Five numbers for each link: its area and the height to go to on the target page. */
+        /** Links: five numbers each, the area and the height to go to on the target page. Images: the area only. */
         const val KEY_AREAS = "areas"
         const val WHAT_OUTLINE = 1
         const val WHAT_LINKS = 2
+        const val WHAT_IMAGES = 3
         private const val MAX_CHARS = 200_000
     }
 }

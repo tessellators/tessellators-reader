@@ -1,7 +1,7 @@
 package com.tessellators.reader.ui.reader
 
 import android.graphics.Bitmap
-import android.util.Size
+import android.graphics.RectF
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -45,11 +45,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -64,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.pdf.PdfDocument
 import com.tessellators.reader.R
+import com.tessellators.reader.doc.renderPage
 import com.tessellators.reader.outline.OutlineItem
 import kotlinx.coroutines.CancellationException
 
@@ -129,7 +134,10 @@ fun ContentsSheet(items: List<OutlineItem>, page: Int, onOpen: (Int) -> Unit, on
 /** All pages at a glance. Pages are drawn when they scroll into view and dropped afterwards. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PagesSheet(document: PdfDocument, mode: PageMode, page: Int, onOpen: (Int) -> Unit, onDismiss: () -> Unit) {
+fun PagesSheet(
+    document: PdfDocument, mode: PageMode, page: Int, photosOf: suspend (Int) -> List<RectF>,
+    onOpen: (Int) -> Unit, onDismiss: () -> Unit,
+) {
     val effect = remember(mode) { mode.renderEffect()?.asComposeRenderEffect() }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -145,7 +153,8 @@ fun PagesSheet(document: PdfDocument, mode: PageMode, page: Int, onOpen: (Int) -
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(document.pageCount, key = { it }) { number ->
-                val bitmap by produceState<Bitmap?>(null, number) { value = document.smallPage(number) }
+                val bitmap by produceState<Bitmap?>(null, number) { value = document.renderPage(number, SMALL_PAGE_PX) }
+                val photos by produceState(emptyList<RectF>(), number, mode) { if (mode.photoLight != null) value = photosOf(number) }
                 val current = number == page
                 val shape = RoundedCornerShape(4.dp)
                 val label = stringResource(R.string.page_n, number + 1)
@@ -172,10 +181,14 @@ fun PagesSheet(document: PdfDocument, mode: PageMode, page: Int, onOpen: (Int) -
                                 if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                                 shape,
                             )
-                            .graphicsLayer { renderEffect = effect }
-                            .background(Color.White)
                     ) {
-                        if (shown != null) Image(shown.asImageBitmap(), null, Modifier.fillMaxSize())
+                        Box(Modifier.fillMaxSize().graphicsLayer { renderEffect = effect }.background(Color.White)) {
+                            if (shown != null) Image(shown.asImageBitmap(), null, Modifier.fillMaxSize())
+                        }
+                        if (shown != null && photos.isNotEmpty()) {
+                            val points by produceState(0, number) { value = document.widthOf(number) }
+                            Image(shown.asImageBitmap(), null, Modifier.fillMaxSize().onlyAreas(photos, points))
+                        }
                     }
                     Text(
                         "${number + 1}",
@@ -191,15 +204,21 @@ fun PagesSheet(document: PdfDocument, mode: PageMode, page: Int, onOpen: (Int) -
 
 private const val SMALL_PAGE_PX = 320
 
-private suspend fun PdfDocument.smallPage(number: Int): Bitmap? = try {
-    val info = getPageInfo(number)
-    val height = (SMALL_PAGE_PX.toFloat() * info.height / info.width.coerceAtLeast(1)).toInt()
-        .coerceIn(1, SMALL_PAGE_PX * 3)
-    getPageBitmapSource(number).use { it.getBitmap(Size(SMALL_PAGE_PX, height)) }
+private suspend fun PdfDocument.widthOf(page: Int): Int = try {
+    getPageInfo(page).width
 } catch (e: CancellationException) {
     throw e
 } catch (_: Exception) {
-    null // The page stays blank in the overview; the reader itself reports real errors.
+    0
+}
+
+/** Draws only the given areas, which are in points of a page that is [pageWidth] points wide. */
+private fun Modifier.onlyAreas(areas: List<RectF>, pageWidth: Int): Modifier = drawWithContent {
+    if (pageWidth <= 0) return@drawWithContent
+    val scale = size.width / pageWidth
+    val path = Path()
+    areas.forEach { path.addRect(Rect(it.left * scale, it.top * scale, it.right * scale, it.bottom * scale)) }
+    clipPath(path) { this@drawWithContent.drawContent() }
 }
 
 @Composable

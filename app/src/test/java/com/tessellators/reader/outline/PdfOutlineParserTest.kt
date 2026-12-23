@@ -1,6 +1,7 @@
 package com.tessellators.reader.outline
 
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.zip.Deflater
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
@@ -9,7 +10,7 @@ import org.junit.Test
 
 class PdfOutlineParserTest {
 
-    private fun parse(bytes: ByteArray) = PdfOutlineParser(ArraySource(bytes)).run { parse().also { links() } }
+    private fun parse(bytes: ByteArray) = PdfOutlineParser(ArraySource(bytes)).run { parse().also { links(); images() } }
     private fun links(bytes: ByteArray) = PdfOutlineParser(ArraySource(bytes)).links()
 
     /** Object number to body. Two nested outline entries, three pages in a nested page tree. */
@@ -102,6 +103,60 @@ class PdfOutlineParserTest {
         )
     }
 
+    /** Page 1 draws images in many ways, page 2 has none, page 3 is rotated. */
+    private fun withImages(): Map<Int, String> {
+        fun stream(dict: String, data: String) = "<< $dict /Length ${data.length} >>\nstream\n$data\nendstream"
+        val instructions = """
+            q 200 0 0 100 50 600 cm /Pic Do Q                     % plain
+            /P <</MCID 0>> BDC BT (a \) Do) Tj [(x) -20 (y)] TJ ET EMC
+            q 10 0 0 10 0 0 cm /Pic Do Q                          % too small
+            q .7 .7 -.7 .7 300 300 cm 100 0 0 100 0 0 cm /Pic Do Q % rotated
+            q 100 400 80 60 re W n 300 0 0 300 50 300 cm /Pic Do Q % cropped by a rectangle
+            q 0 0 m 100 100 l 50 300 l h W n 300 0 0 300 0 0 cm /Pic Do Q % cropped by a triangle
+            q 1 0 0 1 400 100 cm /Form Do Q
+            BI /W 1 /H 1 ID EIx q Q EI
+            q 100 0 0 100 0 0 cm /Mask Do Q
+            0 -50 50 0 500 760 cm /Pic Do                         % upright after a quarter turn
+        """
+        val image = stream("/Subtype /Image /Width 1 /Height 1", "x")
+        return objects + mapOf(
+            2 to "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 3 /MediaBox [0 0 600 800] /Resources << /XObject << /Pic 12 0 R /Form 13 0 R /Mask 14 0 R >> >> >>",
+            3 to "<< /Type /Page /Contents [15 0 R] >>",
+            5 to "<< /Type /Page /Resources << >> /Contents 15 0 R >>",
+            6 to "<< /Type /Page /Rotate 90 /Contents 16 0 R >>",
+            12 to image,
+            13 to stream("/Subtype /Form /Matrix [2 0 0 2 0 0] /Resources << /XObject << /Inner 12 0 R /Self 13 0 R >> >>", "q 40 0 0 40 5 5 cm /Inner Do Q"),
+            14 to stream("/Subtype /Image /ImageMask true", "x"),
+            15 to stream("", instructions),
+            16 to stream("", "200 0 0 100 50 600 cm /Pic Do"),
+        )
+    }
+
+    @Test fun findsWhereImagesAreDrawn() = assertEquals(
+        listOf(
+            PageImage(0, listOf(50f, 100f, 250f, 200f)),
+            PageImage(0, listOf(100f, 340f, 180f, 400f)),
+            PageImage(0, listOf(410f, 610f, 490f, 690f)),
+            PageImage(0, listOf(500f, 40f, 550f, 90f)),
+            PageImage(2, listOf(600f, 50f, 700f, 250f)),
+        ),
+        PdfOutlineParser(ArraySource(classic(withImages()))).images(),
+    )
+
+    /** Written by ReportLab, which packs its pages as text (ASCII85). */
+    @Test fun findsImagesInTextEncodedPages() {
+        val photo = listOf(80f, 80f, 320f, 240f)
+        val chart = listOf(80f, 310f, 320f, 430f)
+        val found = PdfOutlineParser(ArraySource(File("src/androidTest/assets/photos.pdf").readBytes())).images()
+        assertEquals(listOf(0 to photo, 0 to chart, 1 to photo, 1 to chart), found.map { i -> i.page to i.area.map { Math.round(it).toFloat() } })
+    }
+
+    @Test fun formsThatContainThemselvesEnd() {
+        val form = "/Self Do /Self Do /Self Do"
+        val endless = withImages() + (13 to "<< /Subtype /Form /Resources << /XObject << /Self 13 0 R /Pic 12 0 R >> >> /Length ${form.length} >>\nstream\n$form\nendstream")
+        assertEquals(4, PdfOutlineParser(ArraySource(classic(endless))).images().size)
+    }
+
     @Test fun noOutlineIsEmpty() =
         assertTrue(parse(classic(objects + (1 to "<< /Type /Catalog /Pages 2 0 R >>"))).isEmpty())
 
@@ -123,7 +178,7 @@ class PdfOutlineParserTest {
 
     @Test fun damagedFilesNeverThrow() {
         val random = Random(1)
-        for (original in listOf(classic(), compressed())) {
+        for (original in listOf(classic(), compressed(), classic(withImages()))) {
             for (cut in original.indices step 7) parse(original.copyOf(cut))
             repeat(3000) {
                 val copy = original.copyOf()

@@ -8,7 +8,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -17,7 +21,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -37,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -61,10 +63,12 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -116,42 +120,84 @@ private fun BarButton(@DrawableRes icon: Int, label: String, enabled: Boolean = 
     IconButton(onClick = onClick, enabled = enabled) { Icon(painterResource(icon), contentDescription = label) }
 }
 
-class MenuAction(val label: Int, val onClick: () -> Unit)
+class MenuAction(val label: Int, @get:DrawableRes val icon: Int, val onClick: () -> Unit)
 
 @Composable
-fun TopBar(
-    title: String,
-    mode: PageMode,
-    actions: List<MenuAction>,
-    menuOpen: Boolean,
-    onMenu: (Boolean) -> Unit,
-    onBack: () -> Unit,
-    onNextMode: () -> Unit,
-) {
+fun TopBar(title: String, actions: List<MenuAction>, menuOpen: Boolean, onMenu: (Boolean) -> Unit, onBack: () -> Unit) {
     Row(Modifier.padding(horizontal = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         BarButton(R.drawable.ic_back, stringResource(R.string.back), onClick = onBack)
         Text(
             title,
             style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
         )
-        BarButton(
-            R.drawable.ic_page_mode,
-            stringResource(R.string.page_mode_button, stringResource(mode.label), stringResource(mode.next().label)),
-            onClick = onNextMode,
-        )
         Box {
             BarButton(R.drawable.ic_more, stringResource(R.string.more)) { onMenu(true) }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { onMenu(false) }) {
+            DropdownMenu(
+                expanded = menuOpen, onDismissRequest = { onMenu(false) }, shape = RoundedCornerShape(20.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
                 actions.forEach { action ->
                     DropdownMenuItem(
                         text = { Text(stringResource(action.label), style = MaterialTheme.typography.bodyLarge) },
+                        leadingIcon = { Icon(painterResource(action.icon), null) },
                         onClick = { onMenu(false); action.onClick() },
-                        modifier = Modifier.widthIn(min = 184.dp),
+                        modifier = Modifier.widthIn(min = 200.dp),
                     )
                 }
+            }
+        }
+    }
+}
+
+/** Everything used while reading, within reach of the thumb: a floating card like the Player's. */
+@Composable
+fun BoxScope.BottomCard(visible: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+        visible, Modifier.align(Alignment.BottomCenter),
+        enter = fadeIn(tween(FADE_MS)) + slideInVertically(tween(FADE_MS)) { it / 6 },
+        exit = fadeOut(tween(FADE_MS)) + slideOutVertically(tween(FADE_MS)) { it / 6 },
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shape = RoundedCornerShape(28.dp),
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .then(modifier)
+                .widthIn(max = 640.dp)
+                .fillMaxWidth(),
+        ) { Column(Modifier.padding(bottom = 8.dp)) { content() } }
+    }
+}
+
+/** Icon and word, because an icon alone has to be learned first. */
+@Composable
+fun ActionRow(actions: List<MenuAction>) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        actions.forEach { action ->
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(role = Role.Button, onClick = action.onClick)
+                    .heightIn(min = 56.dp)
+                    .padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+            ) {
+                Icon(painterResource(action.icon), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    stringResource(action.label),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -191,17 +237,6 @@ fun Scrubber(
                     onScrub(it.roundToInt().coerceIn(0, pageCount - 1))
                 },
                 onValueChangeFinished = onScrubEnd,
-                thumb = {
-                    Box(Modifier.size(20.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-                },
-                track = {
-                    SliderDefaults.Track(
-                        sliderState = it,
-                        modifier = Modifier.height(3.dp),
-                        drawStopIndicator = null,
-                        thumbTrackGapSize = 0.dp,
-                    )
-                },
                 modifier = Modifier
                     .weight(1f)
                     .semantics { contentDescription = label; stateDescription = state },

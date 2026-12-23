@@ -20,7 +20,8 @@ enum class PageMode(val matrices: List<FloatArray>, val background: Int?) {
     /** Chrome over light pages uses the light theme, over dark pages the dark one. */
     val dark: Boolean? get() = when (this) { Original -> null; Paper -> false; Dark, Calm -> true }
 
-    fun next(): PageMode = entries[(ordinal + 1) % entries.size]
+    /** Photos keep their colours in inverted modes, a little darker so they do not glare. */
+    val photoLight: Float? get() = when (this) { Original, Paper -> null; Dark -> 0.9f; Calm -> 0.75f }
 
     companion object {
         fun of(name: String?): PageMode? = entries.firstOrNull { it.name == name }

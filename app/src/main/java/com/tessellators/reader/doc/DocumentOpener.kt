@@ -125,7 +125,7 @@ class DocumentOpener(
     }
 
     private suspend fun adopt(temp: File, fingerprint: String, size: Long): File {
-        val others = dao.cached().filter { it.fingerprint != fingerprint }
+        val others = dao.cached().filter { it.fingerprint != fingerprint && !it.pinned }
         val evict = CachePolicy.toEvict(
             others.map { CachePolicy.Entry(it.fingerprint, it.sizeBytes, it.lastOpenedAt) }, size,
         )

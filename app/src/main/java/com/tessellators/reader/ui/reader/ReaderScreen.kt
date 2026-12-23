@@ -67,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -146,12 +147,16 @@ private fun Reader(
     var chrome by remember { mutableStateOf(false) }
     var interactions by remember { mutableIntStateOf(0) }
     var menuOpen by remember { mutableStateOf(false) }
+    var modesOpen by remember { mutableStateOf(false) }
+    var zoomed by remember { mutableStateOf(vm.position.zoom > ZOOMED) }
     var scrubbing by remember { mutableStateOf<Int?>(null) }
     var sheet by rememberSaveable { mutableStateOf<Sheet?>(null) }
     var link by remember { mutableStateOf<Uri?>(null) }
-    var modeLabel by remember { mutableStateOf<PageMode?>(null) }
     var jumps by remember { mutableIntStateOf(0) }
     var showReturn by remember { mutableStateOf(false) }
+    // The card grows with the text size and with the page modes; messages stay above it.
+    var cardHeight by remember { mutableIntStateOf(0) }
+    val aboveCard = with(LocalDensity.current) { cardHeight.toDp() } + 16.dp
     val snackbar = remember { SnackbarHostState() }
     fun say(text: String) { scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(text) } }
 
@@ -163,6 +168,9 @@ private fun Reader(
         jumps++
         view?.moveToPage(to)
     }
+
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val perRow = if (settings.twoPages && landscape && document.pageCount > 1) 2 else 1
 
     // ---- Dimming ------------------------------------------------------------------------------
 
@@ -207,12 +215,10 @@ private fun Reader(
             delay(manager.getRecommendedTimeoutMillis(CHROME_MS, AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong())
             chrome = false
         }
+        if (!chrome) modesOpen = false
     }
     LaunchedEffect(jumps) {
         if (jumps > 0) { showReturn = true; delay(RETURN_MS); showReturn = false }
-    }
-    LaunchedEffect(modeLabel) {
-        if (modeLabel != null) { delay(LABEL_MS); modeLabel = null }
     }
 
     // ---- Search -------------------------------------------------------------------------------
@@ -230,6 +236,18 @@ private fun Reader(
         view?.reveal(match.page, area)
     }
 
+    // ---- Photos -------------------------------------------------------------------------------
+
+    val images by vm.images.collectAsStateWithLifecycle()
+    LaunchedEffect(view, images, page, mode.photoLight != null && settings.keepPhotos) {
+        val v = view ?: return@LaunchedEffect
+        val keep = mode.photoLight != null && settings.keepPhotos
+        // The visible pages first, then those that are about to be.
+        for (p in (page - 1..page + 4).sortedBy { if (it < page) 9 else it - page }) {
+            if (images?.containsKey(p) == true) v.setPhotos(p, if (keep) vm.photos(p) else emptyList())
+        }
+    }
+
     // ---- Actions ------------------------------------------------------------------------------
 
     val shareFailed = stringResource(R.string.share_failed)
@@ -237,6 +255,7 @@ private fun Reader(
     val printProtected = stringResource(R.string.print_protected)
     val linkBlocked = stringResource(R.string.link_blocked)
     val linkNoApp = stringResource(R.string.link_no_app)
+    val noMargins = stringResource(R.string.fit_none)
     val copyDone = stringResource(R.string.save_copy_done)
     val copyFailed = stringResource(R.string.save_copy_failed)
 
@@ -254,6 +273,24 @@ private fun Reader(
         }
     }
 
+    fun sharePage() = scope.launch {
+        try {
+            activity.startActivity(vm.pageImageIntent(page) ?: throw IllegalStateException("No picture"))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            say(shareFailed)
+        }
+    }
+
+    fun fitText() = scope.launch {
+        val edges = vm.contentEdges(page)
+        val whole = ready.firstPageWidth.toFloat()
+        if (edges == null || edges.endInclusive - edges.start > whole * 0.92f) return@launch say(noMargins)
+        val room = whole * 0.02f
+        view?.fitWidth((edges.start - room).coerceAtLeast(0f), edges.endInclusive + room)
+    }
+
     fun printOriginal() {
         if (ready.protected) return say(printProtected)
         scope.launch {
@@ -267,20 +304,26 @@ private fun Reader(
         }
     }
 
+    val reading = buildList {
+        if (outline.isNotEmpty()) add(MenuAction(R.string.contents, R.drawable.ic_contents) { sheet = Sheet.Contents })
+        if (document.pageCount > 1) add(MenuAction(R.string.pages, R.drawable.ic_pages) { sheet = Sheet.Pages })
+        add(MenuAction(R.string.search, R.drawable.ic_search) { chrome = false; vm.openSearch() })
+        add(MenuAction(R.string.page_mode, R.drawable.ic_page_mode) { interactions++; modesOpen = true })
+    }
     val actions = buildList {
-        if (outline.isNotEmpty()) add(MenuAction(R.string.contents) { sheet = Sheet.Contents })
-        if (document.pageCount > 1) add(MenuAction(R.string.pages) { sheet = Sheet.Pages })
-        add(MenuAction(R.string.search) { chrome = false; vm.openSearch() })
-        add(MenuAction(R.string.share) { share() })
-        add(MenuAction(R.string.save_copy) {
+        if (zoomed) add(MenuAction(R.string.fit_page, R.drawable.ic_fit) { view?.moveTo(vm.position.copy(x = 0f, zoom = 1f)) })
+        else if (perRow == 1) add(MenuAction(R.string.fit_text, R.drawable.ic_fit) { fitText() })
+        add(MenuAction(R.string.share, R.drawable.ic_share) { share() })
+        add(MenuAction(R.string.share_page, R.drawable.ic_image) { sharePage() })
+        add(MenuAction(R.string.save_copy, R.drawable.ic_save) {
             try {
                 saveCopy.launch("${ready.title}.pdf")
             } catch (_: ActivityNotFoundException) {
                 say(copyFailed)
             }
         })
-        add(MenuAction(R.string.print) { printOriginal() })
-        add(MenuAction(R.string.settings, onSettings))
+        add(MenuAction(R.string.print, R.drawable.ic_print) { printOriginal() })
+        add(MenuAction(R.string.settings, R.drawable.ic_settings, onSettings))
     }
 
     // ---- Page ---------------------------------------------------------------------------------
@@ -291,6 +334,7 @@ private fun Reader(
             override fun onMoved(position: ReadingPosition) {
                 vm.onMoved(position)
                 page = position.page
+                zoomed = position.zoom > ZOOMED
                 if (scrubbing == null && position.page == vm.returnTo.value?.page) vm.clearReturn()
             }
 
@@ -343,11 +387,9 @@ private fun Reader(
 
     val insets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
     val density = LocalDensity.current
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val perRow = if (settings.twoPages && landscape && document.pageCount > 1) 2 else 1
 
     // Bars and dialogs follow the page: dark over dark pages, light over light ones.
-    ReaderTheme(darkTheme = dark) {
+    ReaderTheme(darkTheme = dark, paper = mode == PageMode.Paper) {
         val background = mode.background?.let { Color(it) } ?: MaterialTheme.colorScheme.surfaceContainer
         Box(Modifier.fillMaxSize().background(background)) {
             key(document, perRow) {
@@ -371,7 +413,7 @@ private fun Reader(
                     },
                     update = { v ->
                         v.setBars(insets.getTop(density), insets.getBottom(density))
-                        v.setRenderEffect(mode.renderEffect())
+                        v.mode = mode
                         v.dimGesture = settings.dimGesture
                         v.keepScreenOn = settings.keepAwake
                     },
@@ -391,22 +433,9 @@ private fun Reader(
             }
 
             FadingBar(chromeVisible, Alignment.TopCenter, WindowInsetsSides.Top) {
-                TopBar(
-                    title = ready.title,
-                    mode = mode,
-                    actions = actions,
-                    menuOpen = menuOpen,
-                    onMenu = { menuOpen = it },
-                    onBack = onExit,
-                    onNextMode = {
-                        interactions++
-                        val next = mode.next()
-                        modeLabel = next
-                        vm.setPageMode(next)
-                    },
-                )
+                TopBar(ready.title, actions, menuOpen, { menuOpen = it }, onExit)
             }
-            FadingBar(chromeVisible, Alignment.BottomCenter, WindowInsetsSides.Bottom) {
+            BottomCard(chromeVisible, Modifier.onSizeChanged { cardHeight = it.height }) {
                 Scrubber(
                     page = page,
                     pageCount = document.pageCount,
@@ -421,6 +450,18 @@ private fun Reader(
                     onScrubEnd = { scrubbing = null; jumps++ },
                     onGoTo = { sheet = Sheet.GoTo },
                 )
+                if (modesOpen) {
+                    ModeSwatches(
+                        options = PageMode.entries,
+                        selected = mode,
+                        mode = { it },
+                        label = { it.label },
+                        onSelect = { interactions++; vm.setPageMode(it) },
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                } else {
+                    ActionRow(reading)
+                }
             }
             FadingBar(search != null, Alignment.TopCenter, WindowInsetsSides.Top) {
                 SearchBar(search ?: SearchState(), vm::search, vm::stepMatch, vm::closeSearch)
@@ -430,26 +471,26 @@ private fun Reader(
                 page = returnTo?.page?.takeIf { showReturn || chromeVisible },
                 modifier = Modifier
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-                    .padding(bottom = 80.dp),
+                    .padding(bottom = if (chromeVisible) aboveCard else 24.dp),
             ) {
                 returnTo?.let { view?.moveTo(it) }
                 vm.clearReturn()
             }
-            Pill(scrubbing?.let { "${it + 1}" } ?: modeLabel?.let { stringResource(it.label) })
+            Pill(scrubbing?.let { "${it + 1}" })
             DimIndicator(indicator) { shownLevel }
             SnackbarHost(
                 snackbar,
                 Modifier
                     .align(Alignment.BottomCenter)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(bottom = 72.dp),
+                    .padding(bottom = if (chromeVisible) aboveCard else 24.dp),
             )
             Spacer(Modifier.fillMaxSize().dimOverlay { level })
         }
 
         when (sheet) {
             Sheet.Contents -> ContentsSheet(outline, page, onOpen = { sheet = null; jump(it) }, onDismiss = { sheet = null })
-            Sheet.Pages -> PagesSheet(document, mode, page, onOpen = { sheet = null; jump(it) }, onDismiss = { sheet = null })
+            Sheet.Pages -> PagesSheet(document, mode, page, { if (settings.keepPhotos) vm.photos(it) else emptyList() }, onOpen = { sheet = null; jump(it) }, onDismiss = { sheet = null })
             Sheet.GoTo -> GoToPageDialog(document.pageCount, onOpen = { sheet = null; jump(it) }, onDismiss = { sheet = null })
             null -> Unit
         }
@@ -471,12 +512,14 @@ private fun Reader(
     BackHandler(enabled = search != null) { vm.closeSearch() }
 }
 
-private const val CHROME_MS = 3_000
+private const val CHROME_MS = 4_000
 private const val RETURN_MS = 8_000L
-private const val LABEL_MS = 900L
 private const val INDICATOR_MS = 800L
 
-/** Multiplied onto the paper; page modes invert the page but keep the hue, so both stay amber. */
+/** Above this, the page is wider than the screen. */
+private const val ZOOMED = 1.01f
+
+/** Multiplied onto the paper; page modes invert the page but keep the hue. */
 private const val MATCH = 0xFFFFDC9A.toInt()
 private const val MATCH_CURRENT = 0xFFF0A030.toInt()
 

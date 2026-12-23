@@ -28,4 +28,6 @@ data class DocumentEntity(
     @ColumnInfo(name = "last_opened_at") val lastOpenedAt: Long,
     /** Removed from the Recents list by the user. The file and position are kept. */
     val hidden: Boolean = false,
+    /** Kept at the top of Recents, and its private copy is never removed to make room. */
+    @ColumnInfo(defaultValue = "0") val pinned: Boolean = false,
 )

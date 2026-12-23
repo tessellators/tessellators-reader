@@ -3,9 +3,6 @@ package com.tessellators.reader.doc
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color
-import android.util.Size
-import androidx.core.graphics.createBitmap
 import androidx.pdf.PdfDocument
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -25,28 +22,12 @@ class ThumbnailStore(context: Context) {
     suspend fun ensure(fingerprint: String, document: PdfDocument) {
         val f = file(fingerprint)
         if (f.exists() || document.pageCount == 0) return
-        val info = document.getPageInfo(0)
-        if (info.width <= 0 || info.height <= 0) return
-        val width = THUMB_WIDTH_PX
-        val height = (info.height.toFloat() / info.width * width).toInt().coerceIn(1, width * 3)
-        val source = document.getPageBitmapSource(0)
-        val rendered = try {
-            source.getBitmap(Size(width, height))
-        } finally {
-            source.close()
-        }
+        val flat = document.renderPage(0, THUMB_WIDTH_PX) ?: return
         withContext(Dispatchers.IO) {
-            // Pages can be transparent; flatten onto white so the thumbnail reads like paper.
-            val flat = createBitmap(rendered.width, rendered.height)
-            android.graphics.Canvas(flat).apply {
-                drawColor(Color.WHITE)
-                drawBitmap(rendered, 0f, 0f, null)
-            }
             dir.mkdirs()
             val tmp = File(dir, "$fingerprint.tmp")
             tmp.outputStream().use { flat.compress(Bitmap.CompressFormat.WEBP_LOSSY, 85, it) }
             tmp.renameTo(f)
-            flat.recycle()
         }
     }
 
@@ -55,6 +36,6 @@ class ThumbnailStore(context: Context) {
     }
 
     private companion object {
-        const val THUMB_WIDTH_PX = 192
+        const val THUMB_WIDTH_PX = 288
     }
 }

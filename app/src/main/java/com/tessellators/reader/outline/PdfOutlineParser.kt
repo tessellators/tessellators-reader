@@ -16,6 +16,9 @@ data class PageLink(val page: Int, val area: List<Float>, val target: Int, val t
     fun contains(x: Float, y: Float) = x >= area[0] && x <= area[2] && y >= area[1] && y <= area[3]
 }
 
+/** An image drawn on a page: left, top, right, bottom in points from the top left corner as displayed. */
+data class PageImage(val page: Int, val area: List<Float>)
+
 /** Random access to the bytes of a PDF. */
 interface ByteSource {
     val size: Long
@@ -35,8 +38,9 @@ class ArraySource(private val bytes: ByteArray) : ByteSource {
 }
 
 /**
- * Reads only the outline and the in-document links of a PDF: cross-reference data, the outline tree,
- * named destinations, the page tree and link annotations. The input is untrusted, so every loop is bounded and any malformed structure
+ * Reads only the outline, the in-document links and the places of images of a PDF: cross-reference data,
+ * the outline tree, named destinations, the page tree, link annotations and the drawing instructions of
+ * pages with images. The input is untrusted, so every loop is bounded and any malformed structure
  * yields an empty result. It runs in an isolated process (see [OutlineService]).
  *
  * Encrypted files yield nothing: their strings cannot be read without the key.
@@ -67,6 +71,13 @@ class PdfOutlineParser(source: ByteSource) {
 
     /** In document order. Stops early in files with very many links or after [budgetMs]. */
     fun links(budgetMs: Long = 10_000): List<PageLink> = orEmpty { collectLinks(System.nanoTime() + budgetMs * 1_000_000) }
+
+    /** Where images are drawn, in page order. Pages that cannot be understood are left out. */
+    fun images(budgetMs: Long = 10_000): List<PageImage> {
+        val out = ArrayList<PageImage>()
+        orEmpty { collectImages(System.nanoTime() + budgetMs * 1_000_000, out); out }
+        return out // also what was found before the file turned out to be damaged
+    }
 
     private fun <T> orEmpty(read: () -> List<T>): List<T> = try {
         read()
@@ -275,6 +286,206 @@ class PdfOutlineParser(source: ByteSource) {
         return if (both[0] < both[2] && both[1] < both[3]) both else media
     }
 
+    // ---- Images -------------------------------------------------------------------------------
+
+    private fun collectImages(deadline: Long, out: MutableList<PageImage>) {
+        val root = root() ?: return
+        val seen = HashSet<Int>()
+        var page = 0
+        fun walk(node: Any?, depth: Int, boxAbove: List<Float>?, cropAbove: List<Float>?, rotationAbove: Int, resourcesAbove: Any?) {
+            if (depth > MAX_DEPTH || page >= MAX_PAGES || out.size >= MAX_IMAGES || System.nanoTime() > deadline) return
+            if (node is Ref && !seen.add(node.num)) return
+            val dict = dict(node) ?: return
+            val media = rect(dict["MediaBox"]) ?: boxAbove
+            val crop = rect(dict["CropBox"]) ?: cropAbove
+            val rotation = (resolve(dict["Rotate"]) as? Number)?.toInt()?.mod(360) ?: rotationAbove
+            val resources = dict["Resources"] ?: resourcesAbove
+            val kids = resolve(dict["Kids"]) as? List<*>
+            if (kids != null) {
+                kids.forEach { walk(it, depth + 1, media, crop, rotation, resources) }
+            } else {
+                val number = page++
+                val visible = visible(media, crop)
+                if (visible != null && hasImages(resources, 0)) {
+                    val box = PageBox(visible[0], visible[1], visible[2], visible[3], rotation)
+                    try {
+                        ImageFinder(visible, deadline).run {
+                            contents(dict["Contents"]).forEach { read(it, resources, 0) }
+                            found.forEach { r ->
+                                val (x1, y1) = box.shown(r[0], r[1])
+                                val (x2, y2) = box.shown(r[2], r[3])
+                                out += PageImage(number, listOf(minOf(x1, x2), minOf(y1, y2), maxOf(x1, x2), maxOf(y1, y2)))
+                            }
+                        }
+                    } catch (_: IOException) {
+                        // One page with an unusual encoding says nothing about the others.
+                    } catch (_: DataFormatException) {
+                        // As above.
+                    }
+                }
+            }
+            if (node is Ref) objects.remove(node.num)
+        }
+        walk(root["Pages"], 0, null, null, 0, null)
+    }
+
+    /** Most pages have none, so their drawing instructions are never unpacked. */
+    private fun hasImages(resources: Any?, depth: Int): Boolean {
+        val named = dict(dict(resources)?.get("XObject")) ?: return false
+        return named.values.any { value ->
+            val item = dict(value) ?: return@any false
+            when (resolve(item["Subtype"])) {
+                Name("Image") -> true
+                Name("Form") -> depth < MAX_FORMS && hasImages(item["Resources"], depth + 1)
+                else -> false
+            }
+        }
+    }
+
+    /** A page may split its instructions anywhere between two of them, but the state carries over. */
+    private fun contents(o: Any?): List<ByteArray> {
+        val streams = when (val r = resolve(o)) {
+            is Stream -> listOf(r)
+            is List<*> -> r.take(MAX_NAMES).mapNotNull { resolve(it) as? Stream }
+            else -> emptyList()
+        }
+        return streams.map(::decode)
+    }
+
+    /**
+     * Follows the drawing instructions just far enough to know where images end up: the coordinate
+     * system, simple clips and nested forms. Rotated images and those behind a complex clip are
+     * left out, because their area is not a rectangle.
+     */
+    private inner class ImageFinder(page: List<Float>, private val deadline: Long) {
+        val found = ArrayList<List<Float>>()
+
+        private inner class State(val m: DoubleArray, val clip: List<Float>?)
+
+        private var now = State(doubleArrayOf(1.0, 0.0, 0.0, 1.0, 0.0, 0.0), page)
+        private val saved = ArrayList<State>()
+        private val points = ArrayList<Pair<Float, Float>>()
+        private var curved = false
+        private var clipping = false
+        private var steps = 0
+
+        fun read(data: ByteArray, resources: Any?, depth: Int) {
+            val named = dict(dict(resources)?.get("XObject"))
+            val c = Cursor(Blocks(ArraySource(data)), 0)
+            val operands = ArrayList<Any?>()
+            fun n(i: Int) = (operands.getOrNull(i) as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: throw Malformed("number expected")
+            while (true) {
+                c.skipSpace()
+                val ch = c.peek()
+                if (ch < 0) return
+                if (++steps % 4096 == 0 && System.nanoTime() > deadline) throw Malformed("out of time")
+                val operator = c.atRegular() && !c.atDigit() && ch != '+'.code && ch != '-'.code && ch != '.'.code
+                if (!operator) {
+                    if (operands.size > 4096) throw Malformed("too many operands")
+                    operands += parseObject(c, 0)
+                    continue
+                }
+                when (c.word()) {
+                    "q" -> if (saved.size < MAX_STATES) saved += now else throw Malformed("nested too deeply")
+                    "Q" -> if (saved.isNotEmpty()) now = saved.removeAt(saved.size - 1)
+                    "cm" -> now = State(times(DoubleArray(6) { n(it) }, now.m), now.clip)
+                    "re" -> { point(n(0), n(1)); point(n(0) + n(2), n(1)); point(n(0) + n(2), n(1) + n(3)); point(n(0), n(1) + n(3)) }
+                    "m", "l" -> point(n(0), n(1))
+                    "c", "v", "y" -> curved = true
+                    "W", "W*" -> clipping = true
+                    "n", "f", "F", "f*", "S", "s", "B", "B*", "b", "b*" -> endPath()
+                    "BI" -> skipInlineImage(c)
+                    "Do" -> (operands.lastOrNull() as? Name)?.let { draw(named?.get(it.value), resources, depth) }
+                }
+                operands.clear()
+            }
+        }
+
+        private fun draw(what: Any?, resources: Any?, depth: Int) {
+            val stream = resolve(what) as? Stream ?: return
+            when (resolve(stream.dict["Subtype"])) {
+                Name("Image") -> if (resolve(stream.dict["ImageMask"]) != true) image()
+                Name("Form") -> if (depth < MAX_FORMS) {
+                    if (System.nanoTime() > deadline) throw Malformed("out of time")
+                    val before = now
+                    val depthBefore = saved.size
+                    val matrix = (resolve(stream.dict["Matrix"]) as? List<*>)?.map { (resolve(it) as? Number)?.toDouble() ?: 0.0 }
+                    if (matrix?.size == 6) now = State(times(matrix.toDoubleArray(), now.m), now.clip)
+                    read(decode(stream), stream.dict["Resources"] ?: resources, depth + 1)
+                    while (saved.size > depthBefore) saved.removeAt(saved.size - 1)
+                    now = before
+                }
+            }
+        }
+
+        /** An image fills the unit square of the current coordinate system. */
+        private fun image() {
+            val m = now.m
+            val upright = (small(m[1]) && small(m[2])) || (small(m[0]) && small(m[3]))
+            val clip = now.clip ?: return
+            if (!upright || found.size >= MAX_PAGE_IMAGES) return
+            val (x1, y1) = place(0.0, 0.0)
+            val (x2, y2) = place(1.0, 1.0)
+            val area = overlap(clip, bounds(listOf(x1 to y1, x2 to y2)))
+            if (area != null && area[2] - area[0] >= MIN_IMAGE && area[3] - area[1] >= MIN_IMAGE) found += area
+        }
+
+        private fun small(v: Double) = kotlin.math.abs(v) < 0.01
+
+        private fun times(a: DoubleArray, b: DoubleArray) = doubleArrayOf(
+            a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3],
+            a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3],
+            a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5],
+        )
+
+        private fun place(x: Double, y: Double): Pair<Float, Float> {
+            val m = now.m
+            return (x * m[0] + y * m[2] + m[4]).toFloat() to (x * m[1] + y * m[3] + m[5]).toFloat()
+        }
+
+        private fun point(x: Double, y: Double) {
+            if (points.size < 64) points += place(x, y) else curved = true
+        }
+
+        private fun endPath() {
+            if (clipping) {
+                val area = if (points.isEmpty()) null else bounds(points)
+                val rectangle = !curved && area != null && points.all { (x, y) ->
+                    (near(x, area[0]) || near(x, area[2])) && (near(y, area[1]) || near(y, area[3]))
+                }
+                val clip = now.clip
+                now = State(now.m, if (rectangle && clip != null) overlap(clip, area) else null)
+            }
+            points.clear()
+            curved = false
+            clipping = false
+        }
+
+        private fun near(a: Float, b: Float) = kotlin.math.abs(a - b) < 0.5f
+
+        private fun bounds(p: List<Pair<Float, Float>>) =
+            listOf(p.minOf { it.first }, p.minOf { it.second }, p.maxOf { it.first }, p.maxOf { it.second })
+
+        private fun overlap(a: List<Float>, b: List<Float>): List<Float>? =
+            listOf(maxOf(a[0], b[0]), maxOf(a[1], b[1]), minOf(a[2], b[2]), minOf(a[3], b[3]))
+                .takeIf { it[0] < it[2] && it[1] < it[3] }
+
+        /** Raw image data can look like anything; it ends at a free-standing "EI". */
+        private fun skipInlineImage(c: Cursor) {
+            var a = 0
+            var b = 0
+            while (true) {
+                val ch = c.next()
+                if (ch < 0) return
+                if (a.isSpace() && b == 'E'.code && ch == 'I'.code && c.peek().let { it < 0 || it.isSpace() }) return
+                a = b
+                b = ch
+            }
+        }
+
+        private fun Int.isSpace() = this == 32 || this in 9..13 || this == 0
+    }
+
     // ---- Cross-reference data -----------------------------------------------------------------
 
     private fun findHeader(): Long {
@@ -451,9 +662,42 @@ class PdfOutlineParser(source: ByteSource) {
         val filters = resolve(stream.dict["Filter"]).let { it as? List<*> ?: listOfNotNull(it) }
         val parms = resolve(stream.dict["DecodeParms"]).let { it as? List<*> ?: listOf(it) }
         return filters.foldIndexed(raw) { i, data, filter ->
-            if (resolve(filter) != Name("FlateDecode")) throw Malformed("unsupported filter")
-            unpredict(inflate(data), dict(parms.getOrNull(i)))
+            when (resolve(filter)) {
+                Name("FlateDecode") -> unpredict(inflate(data), dict(parms.getOrNull(i)))
+                Name("ASCII85Decode") -> ascii85(data)
+                else -> throw Malformed("unsupported filter")
+            }
         }
+    }
+
+    private fun ascii85(data: ByteArray): ByteArray {
+        val out = ByteArrayOutputStream(data.size)
+        var group = 0L
+        var digits = 0
+        fun flush(bytes: Int) {
+            for (i in 0 until bytes) out.write((group shr (24 - 8 * i)).toInt())
+            group = 0
+            digits = 0
+        }
+        for (b in data) {
+            val c = b.toInt().toChar()
+            when {
+                c == '~' -> break
+                c == 'z' && digits == 0 -> flush(4)
+                c in '!'..'u' -> {
+                    group = group * 85 + (c - '!')
+                    if (++digits == 5) flush(4)
+                }
+                c > ' ' -> throw Malformed("bad text encoding")
+            }
+            if (out.size() > MAX_STREAM) throw Malformed("stream too large")
+        }
+        if (digits > 1) {
+            val bytes = digits - 1
+            repeat(5 - digits) { group = group * 85 + 84 }
+            flush(bytes)
+        }
+        return out.toByteArray()
     }
 
     private fun inflate(data: ByteArray): ByteArray {
@@ -709,6 +953,7 @@ class PdfOutlineParser(source: ByteSource) {
 
     companion object {
         const val MAX_LINKS = 20_000
+        const val MAX_IMAGES = 10_000
         const val MAX_ITEMS = 4000
         private const val FREE = -1L
         private const val BLOCK = 16 * 1024
@@ -722,6 +967,11 @@ class PdfOutlineParser(source: ByteSource) {
         private const val MAX_STRING = 64 * 1024
         private const val MAX_DEPTH = 40
         private const val MAX_LEVEL = 12
+        private const val MAX_FORMS = 5
+        private const val MAX_STATES = 200
+        private const val MAX_PAGE_IMAGES = 60
+        /** Points. Smaller ones are icons and rules, which look right with inverted colours. */
+        private const val MIN_IMAGE = 36f
         private const val MAX_TITLE = 200
         private const val DELIMITERS = "()<>[]{}/%"
 

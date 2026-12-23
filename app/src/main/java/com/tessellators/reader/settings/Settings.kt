@@ -26,6 +26,10 @@ data class Settings(
     /** Two pages side by side when the window is wider than tall. */
     val twoPages: Boolean = false,
     val lockRotation: Boolean = false,
+    /** Photos keep their colours in the inverted page modes. */
+    val keepPhotos: Boolean = true,
+    /** The offer to become the default PDF app was answered. */
+    val defaultOffered: Boolean = false,
     /** null until the user has answered the question at first launch. */
     val updateChecks: Boolean? = null,
     val lastUpdateCheck: Long = 0,
@@ -53,6 +57,9 @@ class SettingsStore(context: Context) {
     suspend fun setDimGesture(value: Boolean) = store.edit { it[DIM_GESTURE] = value }.let {}
     suspend fun setTwoPages(value: Boolean) = store.edit { it[TWO_PAGES] = value }.let {}
     suspend fun setLockRotation(value: Boolean) = store.edit { it[LOCK_ROTATION] = value }.let {}
+
+    suspend fun setKeepPhotos(value: Boolean) = store.edit { it[KEEP_PHOTOS] = value }.let {}
+    suspend fun setDefaultOffered(value: Boolean) = store.edit { it[DEFAULT_OFFERED] = value }.let {}
 
     suspend fun setUpdateChecks(value: Boolean) {
         store.edit {
@@ -82,6 +89,8 @@ class SettingsStore(context: Context) {
         dimGesture = p[DIM_GESTURE] ?: true,
         twoPages = p[TWO_PAGES] ?: false,
         lockRotation = p[LOCK_ROTATION] ?: false,
+        keepPhotos = p[KEEP_PHOTOS] ?: true,
+        defaultOffered = p[DEFAULT_OFFERED] ?: false,
         updateChecks = p[UPDATE_CHECKS],
         lastUpdateCheck = p[LAST_CHECK] ?: 0,
         availableUpdate = p[AVAILABLE],
@@ -96,6 +105,8 @@ class SettingsStore(context: Context) {
         val DIM_GESTURE = booleanPreferencesKey("dim_gesture")
         val TWO_PAGES = booleanPreferencesKey("two_pages")
         val LOCK_ROTATION = booleanPreferencesKey("lock_rotation")
+        val KEEP_PHOTOS = booleanPreferencesKey("keep_photos")
+        val DEFAULT_OFFERED = booleanPreferencesKey("default_offered")
         val UPDATE_CHECKS = booleanPreferencesKey("update_checks")
         val LAST_CHECK = longPreferencesKey("last_update_check")
         val AVAILABLE = stringPreferencesKey("available_update")

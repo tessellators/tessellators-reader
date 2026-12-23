@@ -15,17 +15,22 @@ import android.os.RemoteException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Asks the isolated [OutlineService] for the outline and the in-document links of a file. */
+/** Asks the isolated [OutlineService] for the outline, the in-document links and the images of a file. */
 class OutlineLoader(private val context: Context) {
 
-    /** Calls [onOutline] on the main thread as soon as the outline is known, then returns the links. */
-    suspend fun load(file: ParcelFileDescriptor, onOutline: (List<OutlineItem>) -> Unit): List<PageLink> {
-        val result = CompletableDeferred<List<PageLink>>()
+    /** Calls back on the main thread as soon as the outline and the links are known, then returns the images. */
+    suspend fun load(
+        file: ParcelFileDescriptor,
+        onOutline: (List<OutlineItem>) -> Unit,
+        onLinks: (List<PageLink>) -> Unit,
+    ): List<PageImage> {
+        val result = CompletableDeferred<List<PageImage>>()
         val replies = Messenger(Handler(Looper.getMainLooper()) {
             when {
                 result.isCompleted -> Unit // timed out or closed
                 it.what == OutlineService.WHAT_OUTLINE -> onOutline(readOutline(it.data))
-                else -> result.complete(readLinks(it.data))
+                it.what == OutlineService.WHAT_LINKS -> onLinks(readLinks(it.data))
+                else -> result.complete(readImages(it.data))
             }
             true
         })
@@ -70,6 +75,13 @@ class OutlineLoader(private val context: Context) {
         return pages.indices.map { PageLink(pages[it], areas.slice(it * 5 until it * 5 + 4), targets[it], areas[it * 5 + 4]) }
     }
 
+    private fun readImages(data: Bundle): List<PageImage> {
+        val pages = data.getIntArray(OutlineService.KEY_PAGES) ?: return emptyList()
+        val areas = data.getFloatArray(OutlineService.KEY_AREAS) ?: return emptyList()
+        if (areas.size != pages.size * 4) return emptyList()
+        return pages.indices.map { PageImage(pages[it], areas.slice(it * 4 until it * 4 + 4)) }
+    }
+
     private fun readOutline(data: Bundle): List<OutlineItem> {
         val titles = data.getStringArray(OutlineService.KEY_TITLES) ?: return emptyList()
         val levels = data.getIntArray(OutlineService.KEY_LEVELS) ?: return emptyList()
@@ -79,6 +91,6 @@ class OutlineLoader(private val context: Context) {
     }
 
     private companion object {
-        const val TIMEOUT_MS = 20_000L
+        const val TIMEOUT_MS = 30_000L
     }
 }

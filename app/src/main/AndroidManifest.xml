@@ -5,6 +5,14 @@
     <!-- Only for the opt-in update check against GitHub. Deliberately no storage permissions. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- To tell which app opens PDFs now. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="application/pdf" />
+        </intent>
+    </queries>
+
     <application
         android:name=".ReaderApp"
         android:allowBackup="false"
@@ -32,6 +40,17 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
                 <data android:mimeType="application/pdf" />
+            </intent-filter>
+            <!-- Some apps hand over a PDF without saying that it is one. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:mimeType="application/x-pdf" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:pathSuffix=".pdf" />
+                <data android:pathSuffix=".PDF" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

@@ -17,5 +17,7 @@ class RecentsViewModel(private val dao: DocumentDao) : ViewModel() {
 
     fun hide(fingerprint: String) = viewModelScope.launch { dao.setHidden(fingerprint, true) }
 
+    fun pin(fingerprint: String, pinned: Boolean) = viewModelScope.launch { dao.setPinned(fingerprint, pinned) }
+
     fun unhide(fingerprint: String) = viewModelScope.launch { dao.setHidden(fingerprint, false) }
 }

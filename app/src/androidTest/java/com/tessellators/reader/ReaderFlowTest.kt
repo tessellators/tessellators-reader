@@ -3,11 +3,14 @@ package com.tessellators.reader
 import android.app.UiAutomation
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Rect
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -20,10 +23,19 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.core.content.FileProvider
+import androidx.pdf.PdfPoint
 import androidx.pdf.SandboxedPdfLoader
+import androidx.room.Room
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
+import com.tessellators.reader.data.ReaderDatabase
+import com.tessellators.reader.doc.DefaultPdfApp
+import com.tessellators.reader.outline.PageLink
+import com.tessellators.reader.settings.AppTheme
+import com.tessellators.reader.ui.reader.DefaultPageMode
 import com.tessellators.reader.ui.reader.PageMode
 import com.tessellators.reader.ui.reader.ReaderPdfView
 import java.io.File
@@ -49,9 +61,12 @@ class ReaderFlowTest {
     private val app = instrumentation.targetContext.applicationContext as ReaderApp
     private var scenario: ActivityScenario<MainActivity>? = null
 
-    @Before fun reset() = runBlocking {
+    @Before fun reset(): Unit = runBlocking {
         app.opener.clearHistory(app.thumbnails)
         app.settings.setUpdateChecks(false)
+        app.settings.setDefaultOffered(true)
+        shell("cmd package clear-package-preferred-activities ${app.packageName}")
+        Unit
     }
 
     @After fun close() {
@@ -106,6 +121,13 @@ class ReaderFlowTest {
     private fun shell(command: String) =
         ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
 
+    /** One of the words on the card at the bottom. */
+    private fun tool(item: String) {
+        showControls()
+        waitForText(item)
+        compose.onNodeWithText(item).performClick()
+    }
+
     private fun menu(item: String) {
         showControls()
         compose.onNodeWithContentDescription("More options").performClick()
@@ -157,13 +179,9 @@ class ReaderFlowTest {
         waitForPage(0)
         compose.waitUntil("outline", WAIT) {
             showControls()
-            compose.onNodeWithContentDescription("More options").performClick()
-            compose.waitForIdle()
-            val there = compose.onAllNodesWithText("Contents").fetchSemanticsNodes().isNotEmpty()
-            if (!there) shell("input keyevent KEYCODE_BACK")
-            there
+            compose.onAllNodesWithText("Contents").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("Contents").performClick()
+        tool("Contents")
         compose.waitUntil("contents", WAIT) {
             compose.onAllNodesWithContentDescription("Chapter 1, page 1").fetchSemanticsNodes().isNotEmpty()
         }
@@ -171,7 +189,7 @@ class ReaderFlowTest {
         compose.onNodeWithContentDescription("Chapter 3, page 13").performClick()
         waitForPage(12)
 
-        menu("Search")
+        tool("Search")
         compose.onNode(hasSetTextAction()).performTextInput("heron")
         waitForText("2 of 2") // the next match after page 13 is on page 45
         waitForPage(44)
@@ -182,18 +200,20 @@ class ReaderFlowTest {
 
         val corners = HashMap<PageMode, Int>()
         for (mode in PageMode.entries) {
-            corners[mode] = shoot("mode-$mode").let { it.getPixel(it.width / 40, it.height / 2) }
-            showControls()
-            compose.onNodeWithContentDescription("Page mode:", substring = true).performClick()
-            Thread.sleep(1500)
+            tool("Page mode")
+            waitForText("Calm")
+            compose.onNodeWithText(mode.name).performClick()
+            shoot("mode-$mode")
+            compose.waitUntil("controls gone", WAIT) { compose.onAllNodesWithText("Calm").fetchSemanticsNodes().isEmpty() }
+            corners[mode] = shoot("page-$mode").let { it.getPixel(it.width / 40, it.height / 2) }
         }
         assertEquals(Color.WHITE, corners[PageMode.Original])
         assertEquals(0xFFF4ECD8.toInt(), corners[PageMode.Paper])
         assertEquals(0xFF121212.toInt(), corners[PageMode.Dark])
         assertEquals(Color.BLACK, corners[PageMode.Calm])
-        assertEquals("Original", runBlocking { app.database.documents().mostRecent()!!.pageMode })
+        assertEquals("Calm", runBlocking { app.database.documents().mostRecent()!!.pageMode })
 
-        menu("Pages")
+        tool("Pages")
         compose.waitUntil("overview", WAIT) {
             runCatching { compose.onNodeWithContentDescription("Page 5").assertIsDisplayed() }.isSuccess
         }
@@ -283,6 +303,204 @@ class ReaderFlowTest {
         compose.onNode(hasText("Clear history")).assertExists()
     }
 
+    @Test fun darkThemeIsReadable() {
+        runBlocking { app.settings.setTheme(AppTheme.Dark); app.settings.setDefaultOffered(false) }
+        try {
+            open("guide.pdf")
+            waitForPage(0)
+            open("photos.pdf")
+            compose.waitUntil("second file", WAIT) { runBlocking { app.database.documents().mostRecent()?.pageCount } == 2 }
+            shell("input keyevent KEYCODE_BACK")
+            waitForText("Earlier")
+            val home = shoot("dark-recents")
+            for (text in listOf("Recent", "test-photos", "test-guide", "Make this your PDF app")) assertBright(home, text)
+            compose.onNodeWithContentDescription("Options for test-guide").performClick()
+            waitForText("Pin to top")
+            assertBright(shoot("dark-menu"), "Pin to top")
+            compose.onNodeWithText("Pin to top").performClick()
+            waitForText("Pinned")
+            assertEquals("test-guide.pdf", runBlocking { app.database.documents().recents().first() }.first().displayName)
+            compose.onNodeWithContentDescription("Settings").performClick()
+            waitForText("App theme")
+            val top = shoot("dark-settings")
+            for (text in listOf("Settings", "App theme", "Default page mode", "Natural photos")) assertBright(top, text)
+            compose.onNodeWithText("Tessellators Reader").performScrollTo()
+            val bottom = shoot("dark-settings-end")
+            for (text in listOf("Check for updates", "Clear history", "Tessellators Reader")) assertBright(bottom, text)
+        } finally {
+            runBlocking { app.settings.setTheme(AppTheme.System) }
+        }
+    }
+
+    /** Dark text on a dark background shipped once. */
+    private fun assertBright(screen: Bitmap, text: String) {
+        val at = compose.onNodeWithText(text).fetchSemanticsNode().boundsInWindow
+        var brightest = 0f
+        for (y in at.top.toInt() until at.bottom.toInt().coerceAtMost(screen.height)) {
+            for (x in at.left.toInt() until at.right.toInt().coerceAtMost(screen.width)) {
+                brightest = maxOf(brightest, Color.luminance(screen.getPixel(x, y)))
+            }
+        }
+        assertTrue("$text is hard to read: $brightest", brightest > 0.35f)
+    }
+
+    // ---- With other apps ----------------------------------------------------------------------
+
+    /** Something on screen that is not ours, by its text. */
+    private fun node(text: String): AccessibilityNodeInfo? {
+        fun find(n: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (n == null) return null
+            if (n.text?.toString().equals(text, ignoreCase = true)) return n
+            return (0 until n.childCount).firstNotNullOfOrNull { find(n.getChild(it)) }
+        }
+        return find(instrumentation.uiAutomation.rootInActiveWindow)
+    }
+
+    /** Our own screen only moves on while Compose is waited for, even behind another app. */
+    private fun waitForOther(what: String, seen: () -> Boolean) {
+        compose.waitUntil(what, WAIT, seen)
+        Thread.sleep(1_000)
+    }
+
+    private fun tapOther(text: String) {
+        waitForOther(text) { node(text) != null }
+        val area = Rect().also { node(text)!!.getBoundsInScreen(it) }
+        shell("input tap ${area.centerX()} ${area.centerY()}")
+    }
+
+    /** Without Compose, which waits for our own screen. */
+    private fun shootOther(name: String) {
+        val shot = instrumentation.uiAutomation.takeScreenshot()
+        File(app.getExternalFilesDir(null), "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 90, it) }
+    }
+
+    private fun otherIsShown(part: String) =
+        instrumentation.uiAutomation.rootInActiveWindow?.packageName?.contains(part) == true
+
+    @Test fun becomesTheDefaultPdfApp() {
+        assertEquals(DefaultPdfApp.NotChosen, DefaultPdfApp.of(app))
+        launch(Intent(Intent.ACTION_MAIN).setClass(app, MainActivity::class.java))
+        waitForText("PDFs you open appear here.")
+        compose.onNodeWithContentDescription("Settings").performClick()
+        waitForText("Make this your PDF app")
+        compose.onNodeWithText("Make this your PDF app").performClick()
+        waitForOther("the question") { node("Always") != null || node("Tessellators Reader") != null }
+        shootOther("default-question")
+        // With only two apps Android may already suggest one of them.
+        if (node("Always")?.isEnabled != true) tapOther("Tessellators Reader")
+        tapOther("Always")
+        waitForOther("the default") { DefaultPdfApp.of(app) == DefaultPdfApp.Ours }
+        waitForOther("the guide") { runBlocking { app.database.documents().mostRecent()?.displayName } == "Tessellators Reader guide.pdf" }
+        compose.waitUntil("settings closed", WAIT) { compose.onAllNodesWithText("App theme").fetchSemanticsNodes().isEmpty() }
+        Thread.sleep(3_000)
+        shootOther("default-guide")
+        // The new document replaced the intent by which the scenario would know the activity.
+        scenario = null
+        instrumentation.runOnMainSync {
+            ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).toList().forEach { it.finish() }
+        }
+    }
+
+    @Test fun sharesThePdfAndAPageOfIt() {
+        open("guide.pdf")
+        waitForPage(0)
+        menu("Share")
+        waitForOther("the share sheet") { otherIsShown("resolver") || otherIsShown("android") && !otherIsShown("tessellators") }
+        shootOther("share")
+        shell("input keyevent KEYCODE_BACK")
+        waitForOther("the reader") { otherIsShown("tessellators") }
+
+        val dir = File(app.cacheDir, "shared").apply { deleteRecursively() }
+        menu("Share page as image")
+        waitForOther("the picture") { !otherIsShown("tessellators") && dir.listFiles().orEmpty().isNotEmpty() }
+        shootOther("share-page")
+        val picture = BitmapFactory.decodeFile(dir.listFiles()!!.single().path)
+        assertEquals(1800, picture.width)
+        assertEquals(Color.WHITE, picture.getPixel(5, 5))
+        shell("input keyevent KEYCODE_BACK")
+    }
+
+    @Test fun printsTheOriginal() {
+        open("guide.pdf")
+        waitForPage(0)
+        menu("Print")
+        waitForOther("the print screen") { otherIsShown("printspooler") }
+        Thread.sleep(5_000) // the preview is drawn from what we hand over
+        shootOther("print")
+        shell("input keyevent KEYCODE_BACK")
+    }
+
+    @Test fun savesACopy() {
+        shell("rm -f /sdcard/Download/test-guide*.pdf")
+        open("guide.pdf")
+        waitForPage(0)
+        menu("Save a copy")
+        waitForOther("the file picker") { otherIsShown("documentsui") }
+        shootOther("save")
+        tapOther("Save")
+        waitForText("Copy saved.")
+        val original = instrumentation.context.assets.open("guide.pdf").use { it.readBytes().size }
+        val saved = String(shell("find /sdcard/Download/ -name test-guide*.pdf -size ${original}c")).trim()
+        assertTrue("nothing of $original bytes", saved.isNotEmpty())
+    }
+
+    // ---- Page looks ---------------------------------------------------------------------------
+
+    @Test fun photosKeepTheirColoursInDarkMode() {
+        runBlocking { app.settings.setDefaultPageMode(DefaultPageMode.Dark) }
+        try {
+            open("photos.pdf")
+            compose.waitUntil("page", WAIT) { onView { it?.ready == true } }
+            fun at(x: Float, y: Float): Int {
+                val p = onView { v -> val o = IntArray(2); v!!.getLocationOnScreen(o); v.pdfToViewPoint(PdfPoint(0, x, y))!!.apply { offset(o[0].toFloat(), o[1].toFloat()) } }
+                return instrumentation.uiAutomation.takeScreenshot().getPixel(p.x.toInt(), p.y.toInt())
+            }
+            waitForOther("the first drawing") { true }
+            shoot("photos-first")
+            // Sky blue (40, 110, 190), slightly darkened.
+            compose.waitUntil("natural sky", WAIT) { Color.blue(at(120f, 100f)) in 150..185 && Color.red(at(120f, 100f)) < 60 }
+            shoot("photos-dark")
+            assertTrue("the chart is still dark", Color.luminance(at(90f, 320f)) < 0.05f)
+            assertEquals("so is the page", 0xFF121212.toInt(), at(20f, 100f))
+        } finally {
+            runBlocking { app.settings.setDefaultPageMode(DefaultPageMode.MatchSystem) }
+        }
+    }
+
+    @Test fun fitsTheTextToTheScreen() {
+        open("guide.pdf")
+        waitForPage(0)
+        menu("Fit text to screen width")
+        compose.waitUntil("zoomed", WAIT) { onView { it!!.position.zoom } > 1.05f }
+        shoot("fit-text")
+        assertTrue("moved past the margin", onView { it!!.position.x } > 5f)
+        menu("Show whole page width")
+        compose.waitUntil("whole page", WAIT) { onView { it!!.position.zoom } == 1f }
+    }
+
+    @Test fun keepsPositionsFromEarlierVersions() = runBlocking {
+        val name = "migrate.db"
+        app.deleteDatabase(name)
+        app.openOrCreateDatabase(name, 0, null).use { db ->
+            db.execSQL(
+                "CREATE TABLE documents (fingerprint TEXT NOT NULL, display_name TEXT NOT NULL, uri TEXT NOT NULL, " +
+                    "size_bytes INTEGER NOT NULL, page_count INTEGER NOT NULL, last_page INTEGER NOT NULL, page_x REAL NOT NULL, " +
+                    "page_y REAL NOT NULL, zoom REAL NOT NULL, page_mode TEXT, cached_path TEXT, last_opened_at INTEGER NOT NULL, " +
+                    "hidden INTEGER NOT NULL, PRIMARY KEY(fingerprint))"
+            )
+            db.execSQL("INSERT INTO documents VALUES ('a', 'Old.pdf', 'content://a', 1, 60, 41, 0, 12.5, 1, 'Calm', NULL, 5, 0)")
+            db.version = 1
+        }
+        val database = Room.databaseBuilder(app, ReaderDatabase::class.java, name).build()
+        try {
+            val old = database.documents().mostRecent()!!
+            assertEquals(listOf(41, 12.5f, "Calm", false), listOf(old.lastPage, old.pageY, old.pageMode, old.pinned))
+        } finally {
+            database.close()
+            app.deleteDatabase(name)
+        }
+    }
+
     @Test fun damagedFileShowsTheErrorScreen() {
         val file = File(app.filesDir, "documents/test-broken.pdf").apply { parentFile?.mkdirs(); writeText("not a pdf") }
         launch(
@@ -294,7 +512,8 @@ class ReaderFlowTest {
     @Test fun findsEveryKindOfInDocumentLink() = runBlocking {
         val file = app.contentResolver.openFileDescriptor(uri("guide.pdf"), "r")!!
         var chapters = 0
-        val links = app.outlines.load(file) { chapters = it.size }
+        val links = emptyList<PageLink>().toMutableList()
+        app.outlines.load(file, { chapters = it.size }, { links += it })
         assertEquals(20, chapters)
         // Page 2 links to page 40 in six ways, of which the platform renderer reports two.
         assertEquals("$links", 6, links.count { it.page == 1 && it.target == 39 })

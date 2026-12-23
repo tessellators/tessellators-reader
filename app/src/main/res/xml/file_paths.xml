@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <files-path name="documents" path="documents/" />
+    <files-path name="guide" path="guide/" />
+    <cache-path name="shared" path="shared/" />
 </paths>
