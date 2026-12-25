@@ -1,0 +1,17 @@
+name: Idea or feature request
+description: Suggest something new or better
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: The app stays small, private and fast. Every element needs a reason to exist, so describe the problem first, then your idea.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do that is hard or impossible today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea

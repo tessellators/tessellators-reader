@@ -1,0 +1,47 @@
+# Privacy policy of Tessellators Reader
+
+The app has no accounts, no ads, no analytics and no crash reports.
+
+## What stays on your device
+
+The app keeps this in its private storage, where other apps cannot read it:
+
+- The list of recent PDFs: file name, address and size of the file, number of pages, reading position, zoom, page mode, pin and the time you last opened it.
+- A small picture of the first page of each PDF. Files with a password get none.
+- A private copy of PDFs that another app lent for a short time only, such as mail attachments. Up to 500 MB in total. The least recently opened ones make room for new ones, pinned ones stay.
+- Pages that you shared as images.
+- Your settings.
+
+Passwords of PDFs are used once and never saved. Android's cloud backup and device transfer are switched off for all of this. PDFs are decoded in separate processes without permissions and without access to the app's data.
+
+## What the app sends and to whom
+
+Nothing, unless you turn on the update check below.
+
+When you share, print or save a copy, the PDF or page goes to the app or printer you choose. When you tap a link in a PDF, the app asks first and then hands the address to your browser, mail or phone app. From there on, the privacy policy of that app applies.
+
+## Update check
+
+The update check is off until you turn it on. When it is on, the app asks GitHub for the list of releases at most once a day, when it starts, and when you tap "Check now".
+
+This is a request to `api.github.com`. GitHub sees your IP address and the name of the app. No information about you, your phone or your files is part of the request. Nothing is downloaded or installed. GitHub's [privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement) applies.
+
+You can turn the check off again in the settings.
+
+## Permissions
+
+- Internet access (`INTERNET`): only for the update check.
+
+There is no storage permission. The app sees only the PDFs that you open with it. It asks Android which app opens PDFs now, to offer itself as the default.
+
+## Delete your data
+
+- "Remove from recents" takes a PDF off the list. Its reading position is kept.
+- "Clear history" in the settings deletes the list, reading positions, pictures of first pages, private copies and saved file permissions.
+- Uninstalling the app, or "Clear storage" in Android's settings, deletes everything.
+
+Your original PDF files are never changed or deleted.
+
+## Changes to this policy
+
+Changes are made in this file. The [history of this file](https://github.com/tessellators/tessellators-reader/commits/main/PRIVACY.md) shows every earlier version.

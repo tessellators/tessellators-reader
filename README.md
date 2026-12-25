@@ -1,40 +1,50 @@
 # Tessellators Reader
 
-A minimalist, offline Android PDF reader. Kotlin, Jetpack Compose, Material 3, `androidx.pdf`.
+A small, private PDF reader for Android that opens every PDF where you stopped.
 
-Status: beta. `DECISIONS.md` has the reasoning behind choices.
+**Beta** for Android 12 and newer. The app works day to day, but it is new. Expect rough edges and [say what you notice](https://github.com/tessellators/tessellators-reader/issues/new/choose).
+
+[**Download the newest version**](https://github.com/tessellators/tessellators-reader/releases): open the release at the top and take the `.apk` file. See [Install](#install).
+
+> [!IMPORTANT]
+> **Built with agentic AI. No guarantee.** Agentic AI was used to build this project, including code, tests and documents. It can contain errors and security problems that nobody has noticed yet. Review and verify the code yourself before you rely on it. See [Disclaimer](#disclaimer).
 
 ## What it does
 
-- Opens PDFs from the file picker, "Open with" and the share sheet, and reopens the last one at the exact spot. Attachments from mail and chat get a private copy (500 MB cap, least recently opened removed first).
-- Tap for controls: page slider, go to page, contents, page overview, search, share the PDF or a page as an image, save a copy, print.
-- Fit the text to the screen width, which moves wide margins out of the way.
-- Pin PDFs to the top of Recents.
-- Page modes, one tap each: Original, Paper, Dark and Calm (pure black for OLED), remembered per PDF. Photos keep their colours.
-- Swipe on the left edge to dim, also below the system minimum.
-- Password-protected PDFs. The password is never saved.
-- Settings: theme, default page mode, keep awake, volume keys, two pages in landscape, rotation lock, update check, clear history.
+- Opens PDFs from the file picker, "Open with" and the share sheet, and reopens the last one at the exact spot.
+- Shows nothing but the page while you read. Tap for the controls: page slider, go to page, contents, page overview, search, share, save a copy and print.
+- Has four page modes, remembered for each PDF: Original, Paper, Dark and Calm, which is pure black. Photos keep their colours.
+- Fits the text to the width of the screen, which moves wide margins out of the way.
+- Dims below the system minimum with a swipe on the left edge.
+- Opens PDFs with a password. The password is never saved.
+- Keeps recent PDFs at hand, with pins for the ones you need often. Attachments from mail and chat get a private copy, so they open again later.
+- Offers settings for the theme, screen timeout, volume keys, two pages in landscape and rotation.
 
-## Install on a phone
+## Install
 
-1. Open the latest release on GitHub: Releases page of this repository.
-2. Download `tessellators-reader-<version>.apk` on the phone.
-3. Open it and allow "Install unknown apps" for your browser or Files app when Android asks.
-4. To make it your default PDF app: Settings, "Make this your PDF app", choose Tessellators Reader, then "Always". Some apps, such as Drive, still use their own viewer.
+1. Open the [releases](https://github.com/tessellators/tessellators-reader/releases) on your phone and download `tessellators-reader-<version>.apk` from the newest one.
+2. Open the file. Android asks once whether your browser or file manager may install apps. Allow it.
+3. To make it your default PDF app, open Settings in the app, tap "Make this your PDF app", choose Tessellators Reader, then "Always". Some apps, such as Drive, still use their own viewer.
+
+New versions install over the old one and keep your data. [SECURITY.md](SECURITY.md) says how to check the file before you install it.
+
+## Privacy and security
+
+- No accounts, ads, analytics or storage permission.
+- The only network use is an optional check for new versions. It is off until you turn it on.
+- PDFs are decoded in separate processes without permissions.
+
+The details are in [PRIVACY.md](PRIVACY.md). [SECURITY.md](SECURITY.md) says how to report a problem.
 
 ## Build
 
-Requirements: JDK 21, Android SDK with platform 37.2 (Android Studio installs both).
+You need JDK 21 and the Android SDK with platform 37.2. Android Studio installs both.
 
 ```
 ./gradlew assembleDebug
 ```
 
-The APK is at `app/build/outputs/apk/debug/app-debug.apk`. Install with:
-
-```
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-```
+The APK is at `app/build/outputs/apk/debug/app-debug.apk`. It installs next to a released version.
 
 Tests and lint:
 
@@ -43,21 +53,20 @@ Tests and lint:
 ./gradlew connectedDebugAndroidTest   # needs a device or emulator
 ```
 
-## Release
+[DECISIONS.md](DECISIONS.md) has the reasons behind the technical choices.
 
-Releases are built by GitHub Actions when a `v*` tag is pushed.
+## Contributing
 
-1. One-time: run `scripts/setup-signing.ps1` on your PC. It creates the keystore in `signing/` (git-ignored) and sets the repository secrets `READER_KEYSTORE_BASE64`, `READER_KEYSTORE_PASSWORD`, `READER_KEY_ALIAS`, `READER_KEY_PASSWORD`. Back up `signing/`.
-2. Set `reader.version` in `gradle.properties`, e.g. `0.4.1-beta`.
-3. Commit, then tag and push: `git tag v0.4.1-beta && git push origin v0.4.1-beta`. Without a PC: create a release with that new tag on GitHub's "New release" page; the workflow adds the APK to it.
-4. The workflow tests, builds a signed R8 APK, and publishes `tessellators-reader-<version>.apk`. Versions ending in `-beta` are marked pre-release.
+Open source. Free for everyone. Issues, ideas and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) first. Report security problems privately, see [SECURITY.md](SECURITY.md).
 
-Local signed release builds read the same four values (with `READER_KEYSTORE_FILE` as a path) from environment variables or `local.properties`. Never commit them.
+## Licence
 
-## Privacy
+[Apache License 2.0](LICENSE): use it, change it and share it. See [NOTICE](NOTICE). Third-party components keep their own licences, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-No analytics, accounts, ads or storage permissions. The only network use is an optional check for new versions: off until you turn it on, at most once a day, one anonymous request to `api.github.com`. PDFs are decoded in isolated processes without permissions.
+## Disclaimer
 
-## Credits
+Agentic AI was used to build Tessellators Reader, directed by a person. This includes code, tests and documents. Testing does not prove that it is free of errors, security problems or behaviour that differs from the description.
 
-Inter typeface by The Inter Project Authors, SIL Open Font License 1.1 (`licenses/Inter-OFL-1.1.txt`).
+Review and verify the code yourself before you install it, build on it or trust it with your data. You use it at your own risk.
+
+The software is provided "as is", without guarantee or warranty of any kind, express or implied. The authors and contributors are not liable for any claim, damage or loss that comes from the software or its use, as far as the law allows. Sections 7 and 8 of the [licence](LICENSE) apply.
