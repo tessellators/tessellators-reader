@@ -156,7 +156,7 @@ fun PagesSheet(
                 val bitmap by produceState<Bitmap?>(null, number) { value = document.renderPage(number, SMALL_PAGE_PX) }
                 val photos by produceState(emptyList<RectF>(), number, mode) { if (mode.photoLight != null) value = photosOf(number) }
                 val current = number == page
-                val shape = RoundedCornerShape(4.dp)
+                val shape = RoundedCornerShape(8.dp)
                 val label = stringResource(R.string.page_n, number + 1)
                 val open = { onOpen(number) }
                 Column(

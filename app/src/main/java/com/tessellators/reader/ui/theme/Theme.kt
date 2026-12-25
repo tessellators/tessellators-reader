@@ -1,8 +1,10 @@
 package com.tessellators.reader.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -15,6 +17,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tessellators.reader.R
 
@@ -26,7 +29,7 @@ object Prism {
     val Ink = Color(0xFF1D1830)
 }
 
-private val LightColors = lightColorScheme(
+internal val LightColors = lightColorScheme(
     primary = Color(0xFF6544D8),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFE6DEFF),
@@ -55,14 +58,14 @@ private val LightColors = lightColorScheme(
     inversePrimary = Color(0xFFBBA8FF),
     outline = Color(0xFF7C768C),
     outlineVariant = Color(0xFFD0CBDD),
-    error = Color(0xFFC22640),
+    error = Color(0xFFB91F39),
     onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFFFDADD),
     onErrorContainer = Color(0xFF410009),
 )
 
 /** Light, but as warm as the page it surrounds in the Paper mode. */
-private val PaperColors = LightColors.copy(
+internal val PaperColors = LightColors.copy(
     background = Color(0xFFF4ECD8),
     surface = Color(0xFFFAF4E6),
     secondaryContainer = Color(0xFFE6DABD),
@@ -77,7 +80,7 @@ private val PaperColors = LightColors.copy(
     outlineVariant = Color(0xFFDDD0B4),
 )
 
-private val DarkColors = darkColorScheme(
+internal val DarkColors = darkColorScheme(
     primary = Color(0xFFBBA8FF),
     onPrimary = Color(0xFF26145F),
     primaryContainer = Color(0xFF47349B),
@@ -148,6 +151,9 @@ private val AppTypography: Typography = Typography().run {
     )
 }
 
+/** Corners are 8, 12, 16, 24, 28 or fully round. Material's smallest, 4, is used by messages and text fields. */
+private val AppShapes = Shapes(extraSmall = RoundedCornerShape(8.dp))
+
 /** [paper] only matters in the light theme. */
 @Composable
 fun ReaderTheme(
@@ -156,7 +162,7 @@ fun ReaderTheme(
     content: @Composable () -> Unit,
 ) {
     val colors = if (darkTheme) DarkColors else if (paper) PaperColors else LightColors
-    MaterialTheme(colorScheme = colors, typography = AppTypography) {
+    MaterialTheme(colorScheme = colors, typography = AppTypography, shapes = AppShapes) {
         // Without a Surface around it, text would be black in the dark theme too.
         CompositionLocalProvider(LocalContentColor provides colors.onBackground, content = content)
     }

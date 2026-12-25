@@ -76,6 +76,8 @@ import com.tessellators.reader.R
 import kotlin.math.roundToInt
 
 private const val FADE_MS = 180
+/** For what has to answer a touch or make way for the page. */
+const val QUICK_FADE_MS = 120
 
 val PageMode.label get() = when (this) {
     PageMode.Original -> R.string.mode_original
@@ -137,7 +139,7 @@ fun TopBar(title: String, actions: List<MenuAction>, menuOpen: Boolean, onMenu: 
         Box {
             BarButton(R.drawable.ic_more, stringResource(R.string.more)) { onMenu(true) }
             DropdownMenu(
-                expanded = menuOpen, onDismissRequest = { onMenu(false) }, shape = RoundedCornerShape(20.dp),
+                expanded = menuOpen, onDismissRequest = { onMenu(false) }, shape = RoundedCornerShape(16.dp),
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
             ) {
                 actions.forEach { action ->
@@ -361,7 +363,7 @@ fun BoxScope.ReturnButton(page: Int?, modifier: Modifier, onClick: () -> Unit) {
 @Composable
 fun BoxScope.DimIndicator(visible: Boolean, level: () -> Float) {
     AnimatedVisibility(
-        visible, Modifier.align(Alignment.CenterStart), enter = fadeIn(tween(80)), exit = fadeOut(tween(200)),
+        visible, Modifier.align(Alignment.CenterStart), enter = fadeIn(tween(QUICK_FADE_MS)), exit = fadeOut(tween(FADE_MS)),
     ) {
         Box(
             Modifier

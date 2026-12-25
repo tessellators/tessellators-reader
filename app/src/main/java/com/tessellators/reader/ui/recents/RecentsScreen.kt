@@ -178,7 +178,7 @@ fun RecentsScreen(
                     colors = OutlinedTextFieldDefaults.colors(
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
                     ),
                     modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                 )
@@ -409,7 +409,7 @@ private fun RowMenu(doc: DocumentEntity, onPin: () -> Unit, onRemove: () -> Unit
         IconButton(onClick = { open = true }) {
             Icon(painterResource(R.drawable.ic_more), stringResource(R.string.options_for, doc.title))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(20.dp)) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(16.dp)) {
             DropdownMenuItem(
                 text = { Text(stringResource(if (doc.pinned) R.string.unpin else R.string.pin)) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_pin), null) },

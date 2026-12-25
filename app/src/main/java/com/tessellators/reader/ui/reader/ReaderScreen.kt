@@ -428,7 +428,7 @@ private fun Reader(
                 DisposableEffect(Unit) { onDispose { covered = true } }
             }
             // Hides the first page flashing by while the saved position is being laid out.
-            AnimatedVisibility(covered, enter = EnterTransition.None, exit = fadeOut(tween(150))) {
+            AnimatedVisibility(covered, enter = EnterTransition.None, exit = fadeOut(tween(QUICK_FADE_MS))) {
                 Box(Modifier.fillMaxSize().background(background), Alignment.Center) { QuietProgress() }
             }
 
