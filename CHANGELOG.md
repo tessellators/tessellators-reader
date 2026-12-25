@@ -4,6 +4,8 @@ Changes that users notice. The format follows [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+## [0.6.0-beta] - 2026-12-25
+
 ### Added
 
 - About section in Settings: links to the source code, release notes, privacy policy, licence and issues, and the licences of everything in the app.
