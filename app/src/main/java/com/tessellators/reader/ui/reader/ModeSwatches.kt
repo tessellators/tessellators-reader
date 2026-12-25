@@ -79,7 +79,7 @@ private fun Sample(mode: PageMode?, chosen: Boolean) {
             .height(44.dp)
             .clip(shape)
             .background(paper)
-            .border(if (chosen) 2.5.dp else 1.dp, if (chosen) scheme.primary else scheme.outlineVariant, shape)
+            .border(if (chosen) 2.5.dp else 1.dp, if (chosen) scheme.primary else scheme.outline, shape)
             .clearAndSetSemantics {},
         Alignment.Center,
     ) {
@@ -90,7 +90,7 @@ private fun Sample(mode: PageMode?, chosen: Boolean) {
                     Path().apply { moveTo(size.width, 0f); lineTo(size.width, size.height); lineTo(0f, size.height); close() },
                     PageMode.Dark.sample.first,
                 )
-            }.border(if (chosen) 2.5.dp else 1.dp, if (chosen) scheme.primary else scheme.outlineVariant, shape))
+            }.border(if (chosen) 2.5.dp else 1.dp, if (chosen) scheme.primary else scheme.outline, shape))
         } else {
             Text(stringResource(R.string.mode_sample), color = ink, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }

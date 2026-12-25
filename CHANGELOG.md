@@ -8,6 +8,11 @@ Changes that users notice. The format follows [Keep a Changelog](https://keepach
 
 - About section in Settings: links to the source code, release notes, privacy policy, licence and issues, and the licences of everything in the app.
 
+### Changed
+
+- Red text is darker in the light theme, and the outlines of the search field and the page mode samples are easier to see.
+- Corners and fades are more even across the app.
+
 ### Fixed
 
 - "Clear history" also deletes pages that were shared as images, and nothing still being written comes back afterwards.
