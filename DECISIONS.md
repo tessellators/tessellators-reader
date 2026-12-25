@@ -8,7 +8,7 @@ One line per non-obvious choice. Newest at the bottom.
 - Reader ViewModel is activity-scoped so the open document survives rotation; it closes the document when the reader is left.
 - Document identity is SHA-256(size, first 64 KB, last 64 KB), computed with positional reads, never reading the whole file.
 - Room schema already has position, page-mode and cache columns so later milestones need no migration.
-- Removing from Recents only sets `hidden`; reopening the file unhides it and keeps its position.
+- Removing from Recents sets `hidden`; once the undo has passed, private copy and thumbnail are deleted, at the latest at the next start. Reopening the file unhides it and keeps its position.
 - Room 2.8.5 over Room 3.x: stable, Android-only app, no need for KMP.
 - Inter, as in Tessellators Player (replaces the system font of the first betas): one variable file cut down to Latin, Greek and Cyrillic, 250 KB. Other scripts fall back to the system font. Small M3 styles raised to 14 sp minimum.
 - Dynamic colour off: the violet, pink and gold tiles of Tessellators Player (replaces the amber of the first betas). Paper mode gets its own warm controls.

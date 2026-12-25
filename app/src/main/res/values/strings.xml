@@ -13,7 +13,7 @@
     <string name="filter_none">No PDF with that name.</string>
     <string name="page_x_of_y">Page %1$d of %2$d</string>
     <string name="remove_from_recents">Remove from recents</string>
-    <string name="removed_from_recents">Removed from recents</string>
+    <string name="removed_from_recents">Removed. The reading position is kept.</string>
     <string name="undo">Undo</string>
     <string name="continue_reading">Continue reading</string>
     <string name="pinned">Pinned</string>
@@ -124,7 +124,7 @@
     <string name="update_prompt_yes">Turn on</string>
     <string name="update_prompt_no">Keep offline</string>
     <string name="clear_history">Clear history</string>
-    <string name="clear_history_body">Recents, reading positions, thumbnails and private copies</string>
+    <string name="clear_history_body">Recents, reading positions, thumbnails, private copies and shared pages</string>
     <string name="clear_history_confirm_title">Clear history?</string>
     <string name="clear_history_confirm_body">Your PDF files stay where they are. PDFs that came from mail or chat will need to be opened from there again.</string>
     <string name="clear">Clear</string>

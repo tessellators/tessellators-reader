@@ -7,6 +7,7 @@ import androidx.pdf.PdfSandboxHandle
 import androidx.pdf.SandboxedPdfLoader
 import com.tessellators.reader.data.ReaderDatabase
 import com.tessellators.reader.doc.DocumentOpener
+import com.tessellators.reader.doc.SharedPages
 import com.tessellators.reader.doc.ThumbnailStore
 import com.tessellators.reader.outline.OutlineLoader
 import com.tessellators.reader.settings.SettingsStore
@@ -27,6 +28,8 @@ class ReaderApp : Application() {
         private set
     lateinit var thumbnails: ThumbnailStore
         private set
+    lateinit var sharedPages: SharedPages
+        private set
     lateinit var settings: SettingsStore
         private set
     lateinit var updates: UpdateChecker
@@ -43,13 +46,15 @@ class ReaderApp : Application() {
         // Isolated processes may not bind services or touch app storage, so do nothing there.
         if (Process.isIsolated()) return
         database = ReaderDatabase.create(this)
-        opener = DocumentOpener(this, database.documents(), scope)
-        thumbnails = ThumbnailStore(this)
+        thumbnails = ThumbnailStore(this, database.documents())
+        sharedPages = SharedPages(this, database.documents())
+        opener = DocumentOpener(this, database.documents(), scope, thumbnails, sharedPages)
         settings = SettingsStore(this)
         updates = UpdateChecker(settings)
         outlines = OutlineLoader(this)
         // Warm up the PDF rendering sandbox so the first page appears sooner.
         sandbox = SandboxedPdfLoader.startInitialization(this)
         scope.launch { updates.checkIfDue() }
+        scope.launch { opener.forgetAllRemoved() }
     }
 }

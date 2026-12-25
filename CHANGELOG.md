@@ -8,6 +8,11 @@ Changes that users notice. The format follows [Keep a Changelog](https://keepach
 
 - About section in Settings: links to the source code, release notes, privacy policy, licence and issues, and the licences of everything in the app.
 
+### Fixed
+
+- "Clear history" also deletes pages that were shared as images, and nothing still being written comes back afterwards.
+- "Remove from recents" deletes the private copy and the thumbnail once the offer to undo has passed. The reading position is kept, and the app says so.
+
 ## [0.5.0-beta] - 2026-12-23
 
 ### Added

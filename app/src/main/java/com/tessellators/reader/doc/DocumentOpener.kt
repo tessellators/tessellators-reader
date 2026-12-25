@@ -33,6 +33,8 @@ class DocumentOpener(
     private val dao: DocumentDao,
     /** Outlives screens, so leaving the reader does not abort a copy. */
     private val appScope: CoroutineScope,
+    private val thumbnails: ThumbnailStore,
+    private val sharedPages: SharedPages,
 ) {
     sealed interface Result {
         data class Opened(val fingerprint: String) : Result
@@ -41,6 +43,8 @@ class DocumentOpener(
 
     private val dir = File(context.filesDir, "documents")
     private val copyLock = Mutex()
+    /** A private copy and its entry change together. Held briefly, and only inside [copyLock] if both are needed. */
+    private val entryLock = Mutex()
 
     suspend fun open(uri: Uri): Result = withContext(Dispatchers.IO) {
         // Only other apps' content. A file:// path could point into our own storage.
@@ -55,9 +59,12 @@ class DocumentOpener(
                 openStream(pfd, name)
             } else {
                 val fingerprint = pfd.use { fingerprint(it, size) }
-                val known = dao.get(fingerprint)
-                val cached = known?.cachedPath?.let(::File)?.takeIf { it.length() == size }
-                save(known, fingerprint, name, cached?.toUri() ?: uri, size, cached)
+                val cached = entryLock.withLock {
+                    val known = dao.get(fingerprint)
+                    val file = known?.cachedPath?.let(::File)?.takeIf { it.length() == size }
+                    save(known, fingerprint, name, file?.toUri() ?: uri, size, file)
+                    file
+                }
                 if (!persisted && cached == null) appScope.launch(Dispatchers.IO) { keepCopy(fingerprint, uri, size) }
                 Result.Opened(fingerprint)
             }
@@ -76,8 +83,10 @@ class DocumentOpener(
             val size = temp.length()
             val fingerprint = ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY)
                 .use { fingerprint(it, size) }
-            val file = adopt(temp, fingerprint, size)
-            save(dao.get(fingerprint), fingerprint, name, file.toUri(), size, file)
+            entryLock.withLock {
+                val file = adopt(temp, fingerprint, size)
+                save(dao.get(fingerprint), fingerprint, name, file.toUri(), size, file)
+            }
             Result.Opened(fingerprint)
         } finally {
             temp.delete()
@@ -89,10 +98,12 @@ class DocumentOpener(
         val temp = newTemp()
         try {
             context.contentResolver.openInputStream(uri)?.use { copy(it, temp) }
-            // Skip a file that changed while it was copied, or a history cleared in the meantime.
-            if (temp.length() == size && dao.get(fingerprint) != null) {
-                val file = adopt(temp, fingerprint, size)
-                dao.setCachedCopy(fingerprint, file.toUri().toString(), file.path)
+            // Skip a file that changed while it was copied, or an entry removed in the meantime.
+            entryLock.withLock {
+                if (temp.length() == size && dao.isListed(fingerprint)) {
+                    val file = adopt(temp, fingerprint, size)
+                    dao.setCachedCopy(fingerprint, file.toUri().toString(), file.path)
+                }
             }
         } catch (e: CancellationException) {
             throw e
@@ -154,12 +165,31 @@ class DocumentOpener(
         )
     }
 
-    /** Deletes Recents, positions, thumbnails, private copies and saved file permissions. */
-    suspend fun clearHistory(thumbnails: ThumbnailStore) = withContext(Dispatchers.IO) {
+    /** Deletes what is stored about a PDF removed from Recents, except its position. Does nothing after an undo. */
+    suspend fun forgetRemoved(fingerprint: String) = withContext(Dispatchers.IO) {
         copyLock.withLock {
-            dao.deleteAll()
-            dir.deleteRecursively()
+            entryLock.withLock {
+                if (dao.isListed(fingerprint)) return@withLock
+                dao.forgetCachedCopy(fingerprint)
+                File(dir, "$fingerprint.pdf").delete()
+                thumbnails.delete(fingerprint)
+            }
+        }
+    }
+
+    /** For entries whose undo time ended with the process. */
+    suspend fun forgetAllRemoved() = dao.hidden().forEach { forgetRemoved(it) }
+
+    /** Deletes Recents, positions, thumbnails, private copies, shared pages and saved file permissions. */
+    suspend fun clearHistory() = withContext(Dispatchers.IO) {
+        copyLock.withLock {
+            entryLock.withLock {
+                dao.deleteAll()
+                dir.deleteRecursively()
+            }
+            // After the entries, so that one still being drawn finds nothing to belong to.
             thumbnails.clear()
+            sharedPages.clear()
             val resolver = context.contentResolver
             resolver.persistedUriPermissions.forEach {
                 try {

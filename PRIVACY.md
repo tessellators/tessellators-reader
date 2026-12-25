@@ -36,8 +36,8 @@ There is no storage permission. The app sees only the PDFs that you open with it
 
 ## Delete your data
 
-- "Remove from recents" takes a PDF off the list. Its reading position is kept.
-- "Clear history" in the settings deletes the list, reading positions, pictures of first pages, private copies and saved file permissions.
+- "Remove from recents" takes a PDF off the list. When the offer to undo has passed, its private copy and the picture of its first page are deleted. The file name, reading position and page mode are kept, so the PDF opens at the same spot if you open it again.
+- "Clear history" in the settings deletes the list, reading positions, pictures of first pages, private copies, pages shared as images and saved file permissions.
 - Uninstalling the app, or "Clear storage" in Android's settings, deletes everything.
 
 Your original PDF files are never changed or deleted.
