@@ -10,9 +10,11 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.view.SurfaceControl
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inspector.WindowInspector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -50,6 +52,8 @@ import com.tessellators.reader.ui.reader.PageMode
 import com.tessellators.reader.ui.reader.ReaderPdfView
 import com.tessellators.reader.ui.settings.ProjectLink
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -147,9 +151,31 @@ class ReaderFlowTest {
         compose.onNodeWithText(item).performClick()
     }
 
+    /**
+     * Compose is idle as soon as it knows what to draw. A slow emulator can show the frame before that for
+     * seconds, so this waits until the display has taken over a frame drawn from now on, in every window.
+     */
+    private fun waitForFrame() {
+        val drawn = instrumentation.run {
+            val latches = mutableListOf<CountDownLatch>()
+            runOnMainSync {
+                for (view in WindowInspector.getGlobalWindowViews()) {
+                    val surface = view.rootSurfaceControl
+                    if (surface == null || !view.isShown || view.windowVisibility != View.VISIBLE) continue
+                    val latch = CountDownLatch(1).also { latches += it }
+                    val frame = SurfaceControl.Transaction().apply { addTransactionCommittedListener(Runnable::run) { latch.countDown() } }
+                    if (surface.applyTransactionOnDraw(frame)) view.invalidate() else latch.countDown()
+                }
+            }
+            latches
+        }
+        for (latch in drawn) assertTrue("no new frame on the screen", latch.await(WAIT, TimeUnit.MILLISECONDS))
+    }
+
     private fun shoot(name: String): Bitmap {
         compose.waitForIdle()
-        Thread.sleep(1_000) // the emulator draws a little later than Compose reports
+        Thread.sleep(1_000) // PDF pages are drawn by another process, which Compose does not know about
+        waitForFrame()
         val shot = instrumentation.uiAutomation.takeScreenshot()
         File(app.getExternalFilesDir(null), "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 90, it) }
         return shot
