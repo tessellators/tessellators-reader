@@ -94,6 +94,25 @@ android {
     }
 }
 
+/** Puts the licence texts of the repository into the app, which has to carry them. */
+abstract class CopyLicences : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val texts: ConfigurableFileCollection
+    @get:OutputDirectory abstract val assets: DirectoryProperty
+    @get:Inject abstract val files: FileSystemOperations
+
+    @TaskAction fun copy() {
+        files.sync { from(texts); into(assets.dir("licences")) }
+    }
+}
+
+val copyLicences = tasks.register<CopyLicences>("copyLicences") {
+    texts.from(rootProject.file("LICENSE"), rootProject.fileTree("licenses"))
+}
+
+androidComponents {
+    onVariants { it.sources.assets?.addGeneratedSourceDirectory(copyLicences, CopyLicences::assets) }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)

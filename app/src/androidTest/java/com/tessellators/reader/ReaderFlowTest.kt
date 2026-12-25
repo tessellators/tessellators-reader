@@ -1,5 +1,7 @@
 package com.tessellators.reader
 
+import android.app.Activity
+import android.app.Instrumentation
 import android.app.UiAutomation
 import android.content.Intent
 import android.graphics.Bitmap
@@ -11,7 +13,13 @@ import android.os.ParcelFileDescriptor
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -21,7 +29,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.pdf.PdfPoint
 import androidx.pdf.SandboxedPdfLoader
@@ -38,6 +48,7 @@ import com.tessellators.reader.settings.AppTheme
 import com.tessellators.reader.ui.reader.DefaultPageMode
 import com.tessellators.reader.ui.reader.PageMode
 import com.tessellators.reader.ui.reader.ReaderPdfView
+import com.tessellators.reader.ui.settings.ProjectLink
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -301,6 +312,50 @@ class ReaderFlowTest {
         waitForText("App theme")
         shoot("settings")
         compose.onNode(hasText("Clear history")).assertExists()
+    }
+
+    @Test fun aboutLinksOpenOnlyFixedAddresses() {
+        val opened = mutableListOf<String?>()
+        // Catches what would open the browser, before it does.
+        val browser = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+                if (intent.action != Intent.ACTION_VIEW) return null
+                opened += intent.dataString
+                return Instrumentation.ActivityResult(Activity.RESULT_OK, null)
+            }
+        }
+        try {
+            for (theme in listOf(AppTheme.Dark, AppTheme.Light)) {
+                runBlocking { app.settings.setTheme(theme) }
+                launch(Intent(Intent.ACTION_MAIN).setClass(app, MainActivity::class.java))
+                waitForText("PDFs you open appear here.")
+                compose.onNodeWithContentDescription("Settings").performClick()
+                waitForText("App theme")
+                compose.onNodeWithText("Built with agentic AI. No guarantee.").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText("Open source. Free for everyone.").assertIsDisplayed()
+                shoot("about-$theme")
+            }
+            assertEquals("nothing opens by itself", emptyList<String>(), opened)
+            instrumentation.addMonitor(browser)
+            for (link in ProjectLink.entries) {
+                compose.onNodeWithText(app.getString(link.label)).performScrollTo()
+                    .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+                    .assertHeightIsAtLeast(48.dp)
+                    .performClick()
+            }
+            assertEquals(ProjectLink.entries.map { it.address }, opened)
+            compose.onNodeWithText("Open source licences").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+            waitForText("Apache License 2.0")
+            shoot("licences")
+            for (part in listOf("END OF TERMS AND CONDITIONS", "Copyright 2008 Google Inc.", "The Inter Project Authors")) {
+                compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(part, substring = true))
+            }
+            shell("input keyevent KEYCODE_BACK")
+            waitForText("Open source. Free for everyone.")
+        } finally {
+            instrumentation.removeMonitor(browser)
+            runBlocking { app.settings.setTheme(AppTheme.System) }
+        }
     }
 
     @Test fun darkThemeIsReadable() {

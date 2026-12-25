@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
@@ -63,7 +64,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import com.tessellators.reader.BuildConfig
 import com.tessellators.reader.R
 import com.tessellators.reader.ReaderApp
 import com.tessellators.reader.doc.DefaultPdfApp
@@ -72,7 +72,6 @@ import com.tessellators.reader.settings.Settings
 import com.tessellators.reader.ui.reader.DefaultPageMode
 import com.tessellators.reader.ui.reader.ModeSwatches
 import com.tessellators.reader.ui.reader.PageMode
-import com.tessellators.reader.ui.theme.BrandMark
 import com.tessellators.reader.ui.theme.darkSurface
 import com.tessellators.reader.ui.theme.prismGlow
 import com.tessellators.reader.update.UpdateChecker
@@ -85,7 +84,138 @@ fun SettingsScreen(settings: Settings, onBack: () -> Unit, onHistoryCleared: () 
     val app = context.applicationContext as ReaderApp
     val store = app.settings
     var confirmClear by rememberSaveable { mutableStateOf(false) }
+    // Kept here, so the way back from the licences leads to the same place.
+    val scroll = rememberScrollState()
 
+    var licences by rememberSaveable { mutableStateOf(false) }
+    if (licences) {
+        BackHandler { licences = false }
+        LicencesScreen(onBack = { licences = false })
+        return
+    }
+
+    SettingsPage(stringResource(R.string.settings), onBack) {
+        // Only this part scrolls, so nothing slides under the clock.
+        Column(
+            Modifier
+                .verticalScroll(scroll)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                .padding(bottom = 24.dp),
+        ) {
+            Spacer(Modifier.height(8.dp))
+            Card { DefaultAppRow() }
+
+            Section(R.string.settings_appearance)
+            Card {
+                ThemeRow(settings.theme) { app.scope.launch { store.setTheme(it) } }
+                Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RowIcon(R.drawable.ic_page_mode)
+                        RowText(stringResource(R.string.default_page_mode), stringResource(R.string.default_page_mode_body))
+                    }
+                    ModeSwatches(
+                        options = DefaultPageMode.entries,
+                        selected = settings.defaultPageMode,
+                        mode = { it.fixed },
+                        label = { it.label },
+                        onSelect = { app.scope.launch { store.setDefaultPageMode(it) } },
+                    )
+                }
+                SwitchRow(
+                    icon = R.drawable.ic_photo,
+                    title = stringResource(R.string.keep_photos),
+                    body = stringResource(R.string.keep_photos_body),
+                    checked = settings.keepPhotos,
+                    onChange = { app.scope.launch { store.setKeepPhotos(it) } },
+                )
+            }
+
+            Section(R.string.settings_reading)
+            Card {
+                SwitchRow(
+                    icon = R.drawable.ic_awake,
+                    title = stringResource(R.string.keep_awake),
+                    body = stringResource(R.string.keep_awake_body),
+                    checked = settings.keepAwake,
+                    onChange = { app.scope.launch { store.setKeepAwake(it) } },
+                )
+                SwitchRow(
+                    icon = R.drawable.ic_volume,
+                    title = stringResource(R.string.volume_keys),
+                    checked = settings.volumeKeys,
+                    onChange = { app.scope.launch { store.setVolumeKeys(it) } },
+                )
+                SwitchRow(
+                    icon = R.drawable.ic_spread,
+                    title = stringResource(R.string.two_pages),
+                    body = stringResource(R.string.two_pages_body),
+                    checked = settings.twoPages,
+                    onChange = { app.scope.launch { store.setTwoPages(it) } },
+                )
+                SwitchRow(
+                    icon = R.drawable.ic_rotation,
+                    title = stringResource(R.string.lock_rotation),
+                    body = stringResource(R.string.lock_rotation_body),
+                    checked = settings.lockRotation,
+                    onChange = { app.scope.launch { store.setLockRotation(it) } },
+                )
+                SwitchRow(
+                    icon = R.drawable.ic_dim,
+                    title = stringResource(R.string.dim_gesture),
+                    body = stringResource(R.string.dim_gesture_body),
+                    checked = settings.dimGesture,
+                    onChange = { app.scope.launch { store.setDimGesture(it) } },
+                )
+                if (settings.dimLevels.isNotEmpty()) {
+                    ActionRow(
+                        icon = R.drawable.ic_reset,
+                        title = stringResource(R.string.reset_brightness),
+                        body = stringResource(R.string.reset_brightness_body),
+                        onClick = { app.scope.launch { store.clearDimLevels() } },
+                    )
+                }
+            }
+
+            Section(R.string.settings_updates)
+            Card { UpdateRows(settings, app) }
+
+            Section(R.string.settings_privacy)
+            Card {
+                ActionRow(
+                    icon = R.drawable.ic_delete,
+                    title = stringResource(R.string.clear_history),
+                    body = stringResource(R.string.clear_history_body),
+                    color = MaterialTheme.colorScheme.error,
+                    onClick = { confirmClear = true },
+                )
+            }
+
+            Section(R.string.settings_about)
+            Card { AboutRows(onLicences = { licences = true }) }
+        }
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text(stringResource(R.string.clear_history_confirm_title)) },
+            text = { Text(stringResource(R.string.clear_history_confirm_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    onHistoryCleared()
+                }) { Text(stringResource(R.string.clear), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+}
+
+/** Title bar and background of the settings and what opens from them. */
+@Composable
+internal fun SettingsPage(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
@@ -105,140 +235,14 @@ fun SettingsScreen(settings: Settings, onBack: () -> Unit, onHistoryCleared: () 
             ) {
                 IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
                 Text(
-                    stringResource(R.string.settings),
+                    title,
                     style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.padding(start = 8.dp).semantics { heading() },
                 )
             }
 
-            // Only this part scrolls, so nothing slides under the clock.
-            Column(
-                Modifier
-                    .verticalScroll(rememberScrollState())
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-                    .padding(bottom = 24.dp),
-            ) {
-                Spacer(Modifier.height(8.dp))
-                Card { DefaultAppRow() }
-
-                Section(R.string.settings_appearance)
-                Card {
-                    ThemeRow(settings.theme) { app.scope.launch { store.setTheme(it) } }
-                    Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RowIcon(R.drawable.ic_page_mode)
-                            RowText(stringResource(R.string.default_page_mode), stringResource(R.string.default_page_mode_body))
-                        }
-                        ModeSwatches(
-                            options = DefaultPageMode.entries,
-                            selected = settings.defaultPageMode,
-                            mode = { it.fixed },
-                            label = { it.label },
-                            onSelect = { app.scope.launch { store.setDefaultPageMode(it) } },
-                        )
-                    }
-                    SwitchRow(
-                        icon = R.drawable.ic_photo,
-                        title = stringResource(R.string.keep_photos),
-                        body = stringResource(R.string.keep_photos_body),
-                        checked = settings.keepPhotos,
-                        onChange = { app.scope.launch { store.setKeepPhotos(it) } },
-                    )
-                }
-
-                Section(R.string.settings_reading)
-                Card {
-                    SwitchRow(
-                        icon = R.drawable.ic_awake,
-                        title = stringResource(R.string.keep_awake),
-                        body = stringResource(R.string.keep_awake_body),
-                        checked = settings.keepAwake,
-                        onChange = { app.scope.launch { store.setKeepAwake(it) } },
-                    )
-                    SwitchRow(
-                        icon = R.drawable.ic_volume,
-                        title = stringResource(R.string.volume_keys),
-                        checked = settings.volumeKeys,
-                        onChange = { app.scope.launch { store.setVolumeKeys(it) } },
-                    )
-                    SwitchRow(
-                        icon = R.drawable.ic_spread,
-                        title = stringResource(R.string.two_pages),
-                        body = stringResource(R.string.two_pages_body),
-                        checked = settings.twoPages,
-                        onChange = { app.scope.launch { store.setTwoPages(it) } },
-                    )
-                    SwitchRow(
-                        icon = R.drawable.ic_rotation,
-                        title = stringResource(R.string.lock_rotation),
-                        body = stringResource(R.string.lock_rotation_body),
-                        checked = settings.lockRotation,
-                        onChange = { app.scope.launch { store.setLockRotation(it) } },
-                    )
-                    SwitchRow(
-                        icon = R.drawable.ic_dim,
-                        title = stringResource(R.string.dim_gesture),
-                        body = stringResource(R.string.dim_gesture_body),
-                        checked = settings.dimGesture,
-                        onChange = { app.scope.launch { store.setDimGesture(it) } },
-                    )
-                    if (settings.dimLevels.isNotEmpty()) {
-                        ActionRow(
-                            icon = R.drawable.ic_reset,
-                            title = stringResource(R.string.reset_brightness),
-                            body = stringResource(R.string.reset_brightness_body),
-                            onClick = { app.scope.launch { store.clearDimLevels() } },
-                        )
-                    }
-                }
-
-                Section(R.string.settings_updates)
-                Card { UpdateRows(settings, app) }
-
-                Section(R.string.settings_privacy)
-                Card {
-                    ActionRow(
-                        icon = R.drawable.ic_delete,
-                        title = stringResource(R.string.clear_history),
-                        body = stringResource(R.string.clear_history_body),
-                        color = MaterialTheme.colorScheme.error,
-                        onClick = { confirmClear = true },
-                    )
-                }
-
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 36.dp, vertical = 28.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    BrandMark(40.dp)
-                    Column(Modifier.padding(start = 16.dp)) {
-                        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            stringResource(R.string.version, BuildConfig.VERSION_NAME),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
+            content()
         }
-    }
-
-    if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text(stringResource(R.string.clear_history_confirm_title)) },
-            text = { Text(stringResource(R.string.clear_history_confirm_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClear = false
-                    onHistoryCleared()
-                }) { Text(stringResource(R.string.clear), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) }
-            },
-        )
     }
 }
 
@@ -325,9 +329,11 @@ private fun UpdateRows(settings: Settings, app: ReaderApp) {
 }
 
 /** Opens the release page in the browser. The app never downloads or installs anything itself. */
-fun Context.openReleasePage(version: String) {
+fun Context.openReleasePage(version: String) = openInBrowser(UpdateChecker.releasePage(version))
+
+internal fun Context.openInBrowser(address: String) {
     try {
-        startActivity(Intent(Intent.ACTION_VIEW, UpdateChecker.releasePage(version).toUri()))
+        startActivity(Intent(Intent.ACTION_VIEW, address.toUri()))
     } catch (_: ActivityNotFoundException) {
         // No browser installed; there is nothing useful to offer.
     }
