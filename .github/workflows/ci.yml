@@ -1,9 +1,9 @@
 name: CI
 
+# A pull request is built once, and main again after each merge.
 on:
   push:
-    branches: ["**"]
-    tags-ignore: ["v*"]
+    branches: [main]
   pull_request:
 
 permissions:
@@ -26,6 +26,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Build, unit tests, lint, R8 release build (unsigned)
         run: ./gradlew --stacktrace assembleDebug testDebugUnitTest lintDebug assembleRelease
+      - name: Release APK stays under 10 MB
+        run: ./.github/check-size.sh app/build/outputs/apk/release/app-release-unsigned.apk
       - name: Print lint findings
         if: failure()
         run: cat app/build/reports/lint-results-*.txt || true
@@ -46,7 +48,6 @@ jobs:
           retention-days: 7
 
   instrumented:
-    if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

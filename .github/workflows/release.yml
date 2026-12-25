@@ -86,6 +86,7 @@ jobs:
           head -1 badging.txt
           grep -qF "package: name='com.tessellators.reader' " badging.txt
           grep -qF " versionName='$VERSION' " badging.txt
+          ./.github/check-size.sh "$APK"
           mkdir dist
           cp "$APK" "dist/tessellators-reader-$VERSION.apk"
           cd dist && sha256sum ./*.apk | sed 's|\./||' | tee SHA256SUMS.txt
