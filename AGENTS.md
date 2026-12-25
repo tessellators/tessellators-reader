@@ -12,8 +12,10 @@ Minimal Android PDF reader. Kotlin, Compose, Material 3, `androidx.pdf`. One mod
 ## Release
 
 1. Raise `reader.version` in `gradle.properties` and complete `CHANGELOG.md`. Versions end in `-beta`; fixes bump PATCH.
-2. Merge and wait until CI on `main` is green, then push the tag `v<version>`. The release workflow tests, builds, signs and uploads the APK.
-3. A release can also be started on GitHub's "New release" page with a new tag; the workflow adds the APK to it.
+2. Merge and wait until CI on `main` is green, then push the tag `v<version>`. The release workflow tests, builds, signs and makes a **draft** release with the APK and `SHA256SUMS.txt`.
+3. Check the draft: file names, checksums, the version inside the APK and the signing certificate. Then publish it.
+4. A release can also be started on GitHub's "New release" page with a new tag; the workflow adds the files to it.
+5. Never replace a file in a published release. Fix mistakes with a new version.
 
 The signing key exists once and never enters the repository. `scripts/setup-signing.ps1` made it and stored it as the secrets `READER_KEYSTORE_BASE64`, `READER_KEYSTORE_PASSWORD`, `READER_KEY_ALIAS` and `READER_KEY_PASSWORD`. A local signed build reads the same values, with `READER_KEYSTORE_FILE` as a path, from environment variables or `local.properties`.
 
