@@ -111,7 +111,7 @@ private fun AppRoot(activity: MainActivity, viewModel: MainViewModel) {
                 onBack = { viewModel.showSettings(false) },
                 onHistoryCleared = {
                     viewModel.showRecents()
-                    scope.launch { app.opener.clearHistory(app.thumbnails) }
+                    scope.launch { app.opener.clearHistory() }
                 },
             )
             return@ReaderTheme

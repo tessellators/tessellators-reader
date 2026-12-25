@@ -77,7 +77,7 @@ class ReaderFlowTest {
     private var scenario: ActivityScenario<MainActivity>? = null
 
     @Before fun reset(): Unit = runBlocking {
-        app.opener.clearHistory(app.thumbnails)
+        app.opener.clearHistory()
         app.settings.setUpdateChecks(false)
         app.settings.setDefaultOffered(true)
         shell("cmd package clear-package-preferred-activities ${app.packageName}")
@@ -338,6 +338,86 @@ class ReaderFlowTest {
         waitForText("App theme")
         shoot("settings")
         compose.onNode(hasText("Clear history")).assertExists()
+    }
+
+    // ---- Deleting -----------------------------------------------------------------------------
+
+    /** What is stored about documents. The PDFs that this test lends to the app are not. */
+    private fun stored() = listOf(File(app.filesDir, "documents"), File(app.filesDir, "thumbs"), File(app.cacheDir, "shared"))
+        .flatMap { it.listFiles().orEmpty().toList() }.map { it.name }.filterNot { it.startsWith("test-") }.sorted()
+
+    private fun waitForCopyAndThumbnail(): String {
+        compose.waitUntil("copy and thumbnail", WAIT) { stored().let { all -> all.size == 2 && all.none { it.endsWith(".tmp") } } }
+        return runBlocking { app.database.documents().mostRecent()!!.fingerprint }
+    }
+
+    @Test fun clearHistoryLeavesNothingAndNothingComesBack() {
+        open("guide.pdf")
+        waitForPage(0)
+        val fingerprint = waitForCopyAndThumbnail()
+        val picture = Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888)
+        runBlocking {
+            assertTrue("a shared page", app.sharedPages.add(fingerprint, picture) != null)
+            assertEquals(3, stored().size)
+            val document = SandboxedPdfLoader(app).openDocument(uri("guide.pdf"))
+            app.opener.clearHistory()
+            assertEquals(emptyList<String>(), stored())
+            // Work that began before and only now gets to writing.
+            app.thumbnails.ensure(fingerprint, document)
+            assertEquals(null, app.sharedPages.add(fingerprint, picture))
+            document.close()
+            assertEquals(emptyList<String>(), stored())
+            // The private copy is still being made when the history is cleared.
+            app.opener.open(uri("guide.pdf"))
+            app.opener.clearHistory()
+            Thread.sleep(3_000)
+            assertEquals(emptyList<String>(), stored())
+        }
+    }
+
+    @Test fun removingDeletesTheCopyOnceUndoIsGone() {
+        open("guide.pdf")
+        waitForPage(0)
+        val fingerprint = waitForCopyAndThumbnail()
+        onView { it!!.moveToPage(20) }
+        waitForPage(20)
+        shell("input keyevent KEYCODE_BACK")
+        waitForText("Page 21 of 60")
+        fun remove() {
+            compose.onNodeWithContentDescription("Options for test-guide").performClick()
+            waitForText("Remove from recents")
+            compose.onNodeWithText("Remove from recents").performClick()
+            waitForText("Removed. The reading position is kept.")
+        }
+        remove()
+        shoot("removed")
+        compose.onNodeWithText("Undo").performClick()
+        waitForText("Page 21 of 60")
+        Thread.sleep(2_000)
+        assertEquals("kept after an undo", 2, stored().size)
+
+        remove()
+        compose.waitUntil("copy and thumbnail deleted", WAIT) { stored().isEmpty() }
+        val entry = runBlocking { app.database.documents().get(fingerprint)!! }
+        assertEquals(listOf(true, null, 20), listOf(entry.hidden, entry.cachedPath, entry.lastPage))
+        open("guide.pdf")
+        waitForPage(20)
+        waitForCopyAndThumbnail()
+    }
+
+    @Test fun removingAlsoDeletesWhenTheListIsLeft() {
+        open("guide.pdf")
+        waitForPage(0)
+        waitForCopyAndThumbnail()
+        shell("input keyevent KEYCODE_BACK")
+        waitForText("Page 1 of 60")
+        compose.onNodeWithContentDescription("Options for test-guide").performClick()
+        waitForText("Remove from recents")
+        compose.onNodeWithText("Remove from recents").performClick()
+        waitForText("Undo")
+        compose.onNodeWithContentDescription("Settings").performClick()
+        waitForText("App theme")
+        compose.waitUntil("copy and thumbnail deleted", WAIT) { stored().isEmpty() }
     }
 
     @Test fun aboutLinksOpenOnlyFixedAddresses() {

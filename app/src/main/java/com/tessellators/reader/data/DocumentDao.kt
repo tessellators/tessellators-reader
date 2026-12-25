@@ -19,6 +19,13 @@ interface DocumentDao {
     @Query("SELECT * FROM documents WHERE cached_path IS NOT NULL")
     suspend fun cached(): List<DocumentEntity>
 
+    @Query("SELECT fingerprint FROM documents WHERE hidden = 1")
+    suspend fun hidden(): List<String>
+
+    /** Known and not removed: only then may something about the document be written to storage. */
+    @Query("SELECT EXISTS(SELECT 1 FROM documents WHERE fingerprint = :fingerprint AND hidden = 0)")
+    suspend fun isListed(fingerprint: String): Boolean
+
     @Upsert
     suspend fun upsert(doc: DocumentEntity)
 

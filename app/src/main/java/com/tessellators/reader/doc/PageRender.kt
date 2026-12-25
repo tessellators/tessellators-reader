@@ -10,9 +10,12 @@ import android.util.Size
 import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
 import androidx.pdf.PdfDocument
+import com.tessellators.reader.data.DocumentDao
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** One page as a picture on white paper, [width] pixels wide. Null if the page cannot be drawn. */
@@ -32,19 +35,35 @@ suspend fun PdfDocument.renderPage(page: Int, width: Int): Bitmap? = try {
     null // The reader itself reports real errors.
 }
 
-/** Share sheet with one page as a PNG in its original colours. */
-suspend fun PdfDocument.pageImageIntent(context: Context, title: String, page: Int): Intent? {
-    val bitmap = renderPage(page, SHARED_WIDTH) ?: return null
-    val name = "${title.take(80)} - ${page + 1}.png"
-    val file = withContext(Dispatchers.IO) {
-        val dir = File(context.cacheDir, "shared").apply { mkdirs() }
-        // Another app may still be reading a picture shared a moment ago.
-        val old = System.currentTimeMillis() - 60 * 60 * 1000
-        dir.listFiles { f -> f.lastModified() < old }?.forEach { it.delete() }
-        File.createTempFile("page", ".png", dir).also { f ->
-            f.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+/** Pages shared as pictures. They stay for a while, because the other app reads them when it likes. */
+class SharedPages(context: Context, private val dao: DocumentDao) {
+    private val dir = File(context.cacheDir, "shared")
+    private val lock = Mutex()
+
+    /** Null when the document was removed in the meantime. */
+    suspend fun add(fingerprint: String, picture: Bitmap): File? = withContext(Dispatchers.IO) {
+        lock.withLock {
+            if (!dao.isListed(fingerprint)) return@withLock null
+            dir.mkdirs()
+            // Another app may still be reading a picture shared a moment ago.
+            val old = System.currentTimeMillis() - 60 * 60 * 1000
+            dir.listFiles { f -> f.lastModified() < old }?.forEach { it.delete() }
+            File.createTempFile("page", ".png", dir).also { f ->
+                f.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
         }
     }
+
+    suspend fun clear(): Unit = lock.withLock { dir.deleteRecursively() }
+}
+
+/** Share sheet with one page as a PNG in its original colours. */
+suspend fun PdfDocument.pageImageIntent(
+    context: Context, pages: SharedPages, fingerprint: String, title: String, page: Int,
+): Intent? {
+    val bitmap = renderPage(page, SHARED_WIDTH) ?: return null
+    val name = "${title.take(80)} - ${page + 1}.png"
+    val file = pages.add(fingerprint, bitmap) ?: return null
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file, name)
     val send = Intent(Intent.ACTION_SEND)
         .setType("image/png")

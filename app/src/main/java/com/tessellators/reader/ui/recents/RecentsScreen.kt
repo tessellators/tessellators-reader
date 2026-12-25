@@ -115,11 +115,18 @@ fun RecentsScreen(
     val undoLabel = stringResource(R.string.undo)
 
     fun remove(doc: DocumentEntity) {
-        vm.hide(doc.fingerprint)
+        val hiding = vm.hide(doc.fingerprint)
         scope.launch {
-            snackbar.currentSnackbarData?.dismiss()
-            val r = snackbar.showSnackbar(removedLabel, undoLabel, duration = SnackbarDuration.Short)
-            if (r == SnackbarResult.ActionPerformed) vm.unhide(doc.fingerprint)
+            var undone = false
+            try {
+                snackbar.currentSnackbarData?.dismiss()
+                val r = snackbar.showSnackbar(removedLabel, undoLabel, duration = SnackbarDuration.Short)
+                undone = r == SnackbarResult.ActionPerformed
+                if (undone) vm.unhide(doc.fingerprint)
+            } finally {
+                // Also when this screen is left, because the offer to undo is gone with it.
+                if (!undone) app.scope.launch { hiding.join(); app.opener.forgetRemoved(doc.fingerprint) }
+            }
         }
     }
     val activity = LocalActivity.current

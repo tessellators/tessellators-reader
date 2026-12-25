@@ -269,8 +269,11 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
 
     suspend fun shareIntent(): Intent? = entity()?.shareIntent(app)
 
-    suspend fun pageImageIntent(page: Int): Intent? =
-        (_state.value as? ReaderState.Ready)?.run { document.pageImageIntent(app, title, page) }
+    suspend fun pageImageIntent(page: Int): Intent? {
+        val ready = _state.value as? ReaderState.Ready ?: return null
+        val fp = fingerprint ?: return null
+        return ready.document.pageImageIntent(app, app.sharedPages, fp, ready.title, page)
+    }
 
     suspend fun saveCopy(to: Uri): Boolean = withContext(Dispatchers.IO) {
         try {
