@@ -8,7 +8,14 @@ Minimal Android PDF reader. Kotlin, Compose, Material 3, `androidx.pdf`. One mod
 - Everything CI builds: `./gradlew assembleDebug testDebugUnitTest lintDebug assembleRelease`
 - Emulator tests: `./gradlew connectedDebugAndroidTest` (slow emulator: `-Pandroid.testInstrumentationRunnerArguments.wait=300000`)
 - Needs JDK 21, Android platform 37.2 and access to `dl.google.com`.
-- Release: bump `reader.version` in `gradle.properties`, merge, push tag `v<version>`. Versions end in `-beta`; fixes bump PATCH.
+
+## Release
+
+1. Raise `reader.version` in `gradle.properties` and complete `CHANGELOG.md`. Versions end in `-beta`; fixes bump PATCH.
+2. Merge and wait until CI on `main` is green, then push the tag `v<version>`. The release workflow tests, builds, signs and uploads the APK.
+3. A release can also be started on GitHub's "New release" page with a new tag; the workflow adds the APK to it.
+
+The signing key exists once and never enters the repository. `scripts/setup-signing.ps1` made it and stored it as the secrets `READER_KEYSTORE_BASE64`, `READER_KEYSTORE_PASSWORD`, `READER_KEY_ALIAS` and `READER_KEY_PASSWORD`. A local signed build reads the same values, with `READER_KEYSTORE_FILE` as a path, from environment variables or `local.properties`.
 
 ## Map (`app/src/main/java/com/tessellators/reader`)
 
@@ -29,3 +36,5 @@ Minimal Android PDF reader. Kotlin, Compose, Material 3, `androidx.pdf`. One mod
 - Look and feel follow Tessellators Player: its tile colours, Inter, rounded cards. Check every screen in the dark and the light theme.
 - Nothing visible while reading. Text at least 14 sp, touch targets at least 48 dp, all text in `strings.xml`.
 - Non-obvious choices get one line in `DECISIONS.md`.
+- Commits, pull requests and comments name no assistant as author, and no tool adds a line about itself.
+- `CHANGELOG.md` gets a line for every change that users notice.

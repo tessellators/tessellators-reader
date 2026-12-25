@@ -1,0 +1,53 @@
+# Changelog
+
+Changes that users notice. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.5.0-beta] - 2026-12-23
+
+### Added
+
+- Settings and Recents help you make the app your default for PDFs.
+- Pin PDFs to the top of Recents.
+- Share a page as an image.
+- Fit the text to the width of the screen, for PDFs with wide margins.
+
+### Changed
+
+- New icon, colours, typeface and rounded cards, in line with Tessellators Player.
+- Recents starts with a "Continue reading" card, and the reader controls sit within reach of the thumb.
+- Page modes are shown as samples.
+- Photos keep their colours in Dark and Calm.
+
+### Fixed
+
+- Titles and labels were black on a black background in the dark theme.
+
+## [0.4.0-beta] - 2026-12-23
+
+### Added
+
+- PDFs reopen at the exact page, position and zoom. The last one opens again when the app starts.
+- Tap for controls: page slider, go to page, contents, page overview, search, share, print and save a copy.
+- Page modes for each PDF: Original, Paper, Dark and Calm. Swipe on the left edge to dim the screen.
+- Password-protected PDFs. The password is never saved.
+- Attachments from mail and chat get a private copy, up to 500 MB in total.
+- Settings with theme, default page mode, keep awake, volume keys, two pages in landscape, rotation lock and clear history.
+- An optional check for new versions. It is off until you turn it on.
+
+### Changed
+
+- The controls are hidden while you read.
+- Links to websites ask before they open.
+
+## [0.1.0-beta] - 2026-12-17
+
+First beta.
+
+### Added
+
+- Open PDF files from the file picker or from another app with "Open with".
+- A list of recently opened PDFs with a picture of the first page.
+- Light and dark theme that follow the system.
+- PDFs are decoded in a separate process without permissions. The app works offline and has no ads, accounts or analytics.

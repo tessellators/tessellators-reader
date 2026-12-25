@@ -1,0 +1,24 @@
+name: Beta feedback
+description: First impressions, what you like, what confused you
+labels: [feedback]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for trying the beta. Short notes are welcome. Please do not include personal data: no private PDFs, file names or screenshots of them.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: At the end of the settings
+      placeholder: "0.5.0-beta"
+  - type: textarea
+    id: good
+    attributes:
+      label: What works well for you?
+  - type: textarea
+    id: rough
+    attributes:
+      label: What felt wrong, confusing or missing?
+    validations:
+      required: true
