@@ -10,6 +10,9 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.SurfaceControl
 import android.view.View
 import android.view.ViewGroup
@@ -127,9 +130,24 @@ class ReaderFlowTest {
         if (compose.onAllNodesWithText("/ 60", substring = true).fetchSemanticsNodes().isNotEmpty()) return
         // Middle of the lower half: plain text, away from links and from the dimming edge.
         val (x, y) = onView { v -> val at = IntArray(2); v!!.getLocationOnScreen(at); at[0] + v.width * 0.6f to at[1] + v.height * 0.6f }
-        shell("input tap ${x.toInt()} ${y.toInt()}")
+        waitForFrame()
+        tapAt(x, y)
         compose.waitUntil("controls", WAIT) {
             compose.onAllNodesWithText("/ 60", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /**
+     * "input tap" lifts the finger only after the app has dealt with the touch. On a slow emulator that can take
+     * so long that the tap counts as a long press, so here the finger is lifted without waiting.
+     */
+    private fun tapAt(x: Float, y: Float) {
+        val down = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            assertTrue("the touch was refused", instrumentation.uiAutomation.injectInputEvent(event, false))
+            event.recycle()
         }
     }
 
@@ -264,7 +282,7 @@ class ReaderFlowTest {
         shoot("page-one")
         assertTrue("the page starts below the status bar", onView { it!!.paddingTop } > 0)
         val (width, top) = onView { it!!.width to it.paddingTop }
-        fun tap(xShare: Float, yShare: Float) = shell("input tap ${(width * xShare).toInt()} ${(top + width * yShare).toInt()}")
+        fun tap(xShare: Float, yShare: Float) = tapAt(width * xShare, top + width * yShare)
         tap(0.2f, 0.66f) // "Visit example.com"
         waitForText("Open this link?")
         shoot("link")
@@ -526,7 +544,7 @@ class ReaderFlowTest {
     private fun tapOther(text: String) {
         waitForOther(text) { node(text) != null }
         val area = Rect().also { node(text)!!.getBoundsInScreen(it) }
-        shell("input tap ${area.centerX()} ${area.centerY()}")
+        tapAt(area.exactCenterX(), area.exactCenterY())
     }
 
     /** Without Compose, which waits for our own screen. */
