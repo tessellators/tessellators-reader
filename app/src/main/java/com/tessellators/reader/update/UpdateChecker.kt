@@ -2,7 +2,9 @@ package com.tessellators.reader.update
 
 import com.tessellators.reader.BuildConfig
 import com.tessellators.reader.settings.SettingsStore
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +59,7 @@ class UpdateChecker(private val settings: SettingsStore) {
                 HttpURLConnection.HTTP_NOT_FOUND -> return null
                 else -> throw IOException("HTTP ${connection.responseCode}")
             }
-            val releases = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
+            val releases = JSONArray(connection.inputStream.use { it.readText(MAX_BYTES) })
             return (0 until releases.length()).map { releases.getJSONObject(it) }
                 .filterNot { it.optBoolean("draft") }
                 .map { it.getString("tag_name") }
@@ -68,9 +70,23 @@ class UpdateChecker(private val settings: SettingsStore) {
 
     companion object {
         private const val REPO = "tessellators/tessellators-reader"
+        /** Twenty releases are about 50 KB. */
+        private const val MAX_BYTES = 1024 * 1024
         private const val DAY_MS = 24 * 60 * 60 * 1000L
 
         /** Built from a parsed version, never from a URL in the response. */
         fun releasePage(version: String) = "https://github.com/$REPO/releases/tag/v$version"
+    }
+}
+
+/** Everything as text, or an error as soon as there is more than [limit] bytes. */
+internal fun InputStream.readText(limit: Int): String {
+    val all = ByteArrayOutputStream()
+    val buffer = ByteArray(16 * 1024)
+    while (true) {
+        val n = read(buffer)
+        if (n < 0) return all.toString("UTF-8")
+        if (all.size() + n > limit) throw IOException("Answer too large")
+        all.write(buffer, 0, n)
     }
 }
