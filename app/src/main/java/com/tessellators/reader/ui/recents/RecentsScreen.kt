@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -106,6 +107,8 @@ fun RecentsScreen(
     val app = context.applicationContext as ReaderApp
     val vm: RecentsViewModel = viewModel { RecentsViewModel(app.database.documents()) }
     val recents by vm.recents.collectAsStateWithLifecycle()
+    val hasHistory by vm.hasHistory.collectAsStateWithLifecycle()
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onOpenUri(uri)
     }
@@ -184,7 +187,10 @@ fun RecentsScreen(
                 )
             }
             if (all != null && all.isEmpty()) {
-                Empty(Modifier.weight(1f))
+                Empty(Modifier.weight(1f)) {
+                    // Nothing is listed, but the positions of removed PDFs are still there.
+                    if (hasHistory) ClearButton(R.string.clear_positions) { confirmClear = true }
+                }
             } else {
                 val latest = all.orEmpty().maxByOrNull { it.lastOpenedAt }.takeIf { !filtering }
                 val rest = when {
@@ -246,6 +252,11 @@ fun RecentsScreen(
                         rows(pinned)
                         if (earlier.isNotEmpty()) item(key = "earlier") { ListTitle(R.string.earlier) }
                         rows(earlier)
+                        if (!all.isNullOrEmpty()) item(key = "clear") {
+                            Box(Modifier.fillMaxWidth().padding(top = 12.dp), Alignment.Center) {
+                                ClearButton(R.string.clear_history) { confirmClear = true }
+                            }
+                        }
                     }
                 }
             }
@@ -268,6 +279,23 @@ fun RecentsScreen(
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(bottom = 88.dp),
+        )
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text(stringResource(R.string.clear_history_confirm_title)) },
+            text = { Text(stringResource(R.string.clear_history_confirm_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    app.scope.launch { app.opener.clearHistory() }
+                }) { Text(stringResource(R.string.clear), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) }
+            },
         )
     }
 
@@ -296,7 +324,19 @@ private const val FILTER_FROM = 8
 private val DocumentEntity.title get() = displayName.removeSuffix(".pdf")
 
 @Composable
-private fun Empty(modifier: Modifier) {
+private fun ClearButton(text: Int, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+        modifier = Modifier.heightIn(min = 48.dp),
+    ) {
+        Icon(painterResource(R.drawable.ic_delete), null, Modifier.padding(end = 8.dp).size(20.dp))
+        Text(stringResource(text))
+    }
+}
+
+@Composable
+private fun Empty(modifier: Modifier, action: @Composable () -> Unit) {
     Column(
         modifier.fillMaxWidth().padding(horizontal = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -314,8 +354,9 @@ private fun Empty(modifier: Modifier) {
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
         )
+        action()
     }
 }
 

@@ -38,6 +38,8 @@ class DocumentOpener(
 ) {
     sealed interface Result {
         data class Opened(val fingerprint: String) : Result
+        /** The other app no longer lets this one read the file, or never did. */
+        data object NoPermission : Result
         data object Failed : Result
     }
 
@@ -70,6 +72,8 @@ class DocumentOpener(
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (_: SecurityException) {
+            Result.NoPermission
         } catch (_: Exception) {
             // Providers of other apps can throw anything through the resolver.
             Result.Failed

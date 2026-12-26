@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<!--
+  Source of app/src/main/assets/guide.pdf, the PDF that opens after choosing the default app. To make it again:
+  chrome --headless --user-agent=Chromium --no-pdf-header-footer --allow-file-access-from-files --virtual-time-budget=5000
+         --print-to-pdf=app/src/main/assets/guide.pdf scripts/guide.html
+  The pattern is a picture on purpose: pictures keep their colours in the dark page modes.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tessellators Reader guide</title>
+<style>
+  @font-face { font-family: Inter; src: url("../app/src/main/res/font/inter.ttf"); font-weight: 100 900; }
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: Inter; color: #15121f; }
+  section { width: 210mm; height: 296.9mm; overflow: hidden; break-after: page; }
+  section:last-child { break-after: auto; }
+  #pattern { display: block; width: 210mm; height: 158mm; }
+  .cover { padding: 15mm 17mm; }
+  h1 { font-size: 62pt; line-height: 1.04; font-weight: 700; letter-spacing: -0.03em; }
+  .cover p { font-size: 27pt; line-height: 1.35; color: #4f4a60; margin-top: 8mm; }
+  .tips { padding: 17mm; display: flex; flex-direction: column; justify-content: space-between; }
+  .tip { display: grid; grid-template-columns: 17mm 1fr; }
+  .tip svg { width: 10mm; height: 10mm; margin-top: 1.2mm; }
+  h2 { font-size: 29pt; line-height: 1.2; font-weight: 650; letter-spacing: -0.01em; }
+  .tip p { font-size: 24pt; line-height: 1.35; color: #4f4a60; margin-top: 1.5mm; }
+</style>
+</head>
+<body>
+<section>
+  <img id="pattern" alt="">
+  <div class="cover">
+    <h1>Made for<br>reading</h1>
+    <p>Just the page, and nothing in the way. Scroll on for five things worth knowing.</p>
+  </div>
+</section>
+<section class="tips">
+  <div class="tip"><svg viewBox="0 0 10 10"><path fill="#8b6cff" d="M0 0 9 5 0 10z"/></svg><div>
+    <h2>Tap the page</h2><p>Slider, contents, pages, search and page mode appear.</p></div></div>
+  <div class="tip"><svg viewBox="0 0 10 10"><path fill="#ff5fa2" d="M0 0 9 5 0 10z"/></svg><div>
+    <h2>Swipe on the left edge</h2><p>Up or down dims the page, even below the darkest system setting.</p></div></div>
+  <div class="tip"><svg viewBox="0 0 10 10"><path fill="#8b6cff" d="M0 0 9 5 0 10z"/></svg><div>
+    <h2>Pick a page mode</h2><p>Paper, Dark or Calm, remembered for each PDF. Photos keep their colours.</p></div></div>
+  <div class="tip"><svg viewBox="0 0 10 10"><path fill="#ff5fa2" d="M0 0 9 5 0 10z"/></svg><div>
+    <h2>Look in the menu</h2><p>Fit the text to the screen, or show two pages in landscape.</p></div></div>
+  <div class="tip"><svg viewBox="0 0 10 10"><path fill="#8b6cff" d="M0 0 9 5 0 10z"/></svg><div>
+    <h2>Come back any time</h2><p>Every PDF reopens exactly where you stopped.</p></div></div>
+</section>
+<script>
+  // Triangles in the colours of the mark, as in the app, fading out towards the text.
+  const W = 1260, H = 948, side = 158, column = side * Math.sqrt(3) / 2, gap = side * 0.035;
+  const canvas = Object.assign(document.createElement("canvas"), { width: W, height: H });
+  const c = canvas.getContext("2d");
+  c.fillStyle = "#15121f"; c.fillRect(0, 0, W, H);
+  let seed = 11;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const colors = ["#8b6cff", "#8b6cff", "#8b6cff", "#ff5fa2", "#ff5fa2", "#ffc94d", "#ffffff"];
+  for (let x = 0; x * column < W; x++) for (let y = -1; y * side / 2 < H + side; y++) {
+    const color = colors[Math.floor(random() * colors.length)], empty = random() < 0.12 + 0.6 * (y * side / 2) / H;
+    if (empty) continue;
+    const left = x * column + gap, right = (x + 1) * column - gap, middle = y * side / 2, half = side / 2 - gap * 1.7;
+    const [base, tip] = (x + y) % 2 === 0 ? [left, right] : [right, left];
+    c.fillStyle = color; c.beginPath(); c.moveTo(base, middle - half); c.lineTo(base, middle + half); c.lineTo(tip, middle); c.fill();
+  }
+  document.getElementById("pattern").src = canvas.toDataURL("image/png");
+</script>
+</body>
+</html>

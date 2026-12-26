@@ -15,6 +15,9 @@ class RecentsViewModel(private val dao: DocumentDao) : ViewModel() {
     val recents: StateFlow<List<DocumentEntity>?> =
         dao.recents().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val hasHistory: StateFlow<Boolean> =
+        dao.hasHistory().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     fun hide(fingerprint: String) = viewModelScope.launch { dao.setHidden(fingerprint, true) }
 
     fun pin(fingerprint: String, pinned: Boolean) = viewModelScope.launch { dao.setPinned(fingerprint, pinned) }

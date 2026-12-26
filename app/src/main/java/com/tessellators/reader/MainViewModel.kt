@@ -52,14 +52,26 @@ class MainViewModel(
     fun open(uri: Uri) = opening {
         when (val r = opener.open(uri)) {
             is DocumentOpener.Result.Opened -> Screen.Reader(r.fingerprint)
+            DocumentOpener.Result.NoPermission, DocumentOpener.Result.Failed -> Screen.OpenFailed
+        }
+    }
+
+    /**
+     * After an app update, the icon starts the app with the request that opened it last, whose permission is gone.
+     * That is a normal start, so it leads back to the last page and not to an error.
+     */
+    fun openAtStart(uri: Uri) = opening {
+        when (val r = opener.open(uri)) {
+            is DocumentOpener.Result.Opened -> Screen.Reader(r.fingerprint)
+            DocumentOpener.Result.NoPermission -> last()
             DocumentOpener.Result.Failed -> Screen.OpenFailed
         }
     }
 
     /** Started from the home screen: straight back to the page the user left. */
-    fun openLast() = opening {
-        dao.mostRecent()?.let { Screen.Reader(it.fingerprint) } ?: Screen.Recents
-    }
+    fun openLast() = opening { last() }
+
+    private suspend fun last() = dao.mostRecent()?.let { Screen.Reader(it.fingerprint) } ?: Screen.Recents
 
     fun openKnown(fingerprint: String) {
         viewModelScope.launch { dao.touch(fingerprint, System.currentTimeMillis()) }

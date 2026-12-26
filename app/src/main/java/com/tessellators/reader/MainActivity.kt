@@ -13,7 +13,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
@@ -29,7 +28,6 @@ import com.tessellators.reader.ui.reader.setBarIcons
 import com.tessellators.reader.ui.recents.RecentsScreen
 import com.tessellators.reader.ui.settings.SettingsScreen
 import com.tessellators.reader.ui.theme.ReaderTheme
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -52,7 +50,7 @@ class MainActivity : ComponentActivity() {
             // Reopened from the system's recent apps: a temporary file permission is long gone.
             val replayed = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
             val uri = if (replayed) null else intent.pdfUri()
-            if (uri != null) viewModel.open(uri) else viewModel.openLast()
+            if (uri != null) viewModel.openAtStart(uri) else viewModel.openLast()
         }
         setContent { AppRoot(this, viewModel) }
     }
@@ -97,7 +95,6 @@ private fun AppRoot(activity: MainActivity, viewModel: MainViewModel) {
     val screen by viewModel.screen.collectAsStateWithLifecycle()
     val settingsOpen by viewModel.settingsOpen.collectAsStateWithLifecycle()
     val readerViewModel: ReaderViewModel = viewModel { ReaderViewModel(app) }
-    val scope = rememberCoroutineScope()
 
     LaunchedEffect(dark) { setBarIcons(activity, dark) }
     // Close the open document as soon as the reader is left, not only when the activity dies.
@@ -109,10 +106,6 @@ private fun AppRoot(activity: MainActivity, viewModel: MainViewModel) {
             SettingsScreen(
                 settings = settings,
                 onBack = { viewModel.showSettings(false) },
-                onHistoryCleared = {
-                    viewModel.showRecents()
-                    scope.launch { app.opener.clearHistory() }
-                },
             )
             return@ReaderTheme
         }

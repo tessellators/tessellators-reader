@@ -4,6 +4,18 @@ Changes that users notice. The format follows [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Changed
+
+- The guide that opens after you choose the default app has a new look on A4 pages.
+- "Clear history" is at the end of Recents, and only there when there is something to clear.
+- "Two pages in landscape" is in the menu of the reader.
+- Printing suggests A4.
+
+### Fixed
+
+- The settings no longer offer to make the app your PDF app when it already is.
+- The first start after an update returns to the last page instead of saying that the file can't be opened.
+
 ## [0.6.0-beta] - 2026-12-25
 
 ### Added
