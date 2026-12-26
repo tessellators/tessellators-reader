@@ -4,6 +4,8 @@ Changes that users notice. The format follows [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+## [0.6.1-beta] - 2026-12-26
+
 ### Changed
 
 - The guide that opens after you choose the default app has a new look on A4 pages.
