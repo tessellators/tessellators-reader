@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -66,8 +67,11 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -122,7 +126,8 @@ private fun BarButton(@DrawableRes icon: Int, label: String, enabled: Boolean = 
     IconButton(onClick = onClick, enabled = enabled) { Icon(painterResource(icon), contentDescription = label) }
 }
 
-class MenuAction(val label: Int, @get:DrawableRes val icon: Int, val onClick: () -> Unit)
+/** With [checked], the action switches something on and off. */
+class MenuAction(val label: Int, @get:DrawableRes val icon: Int, val checked: Boolean? = null, val onClick: () -> Unit)
 
 @Composable
 fun TopBar(title: String, actions: List<MenuAction>, menuOpen: Boolean, onMenu: (Boolean) -> Unit, onBack: () -> Unit) {
@@ -146,8 +151,11 @@ fun TopBar(title: String, actions: List<MenuAction>, menuOpen: Boolean, onMenu: 
                     DropdownMenuItem(
                         text = { Text(stringResource(action.label), style = MaterialTheme.typography.bodyLarge) },
                         leadingIcon = { Icon(painterResource(action.icon), null) },
+                        trailingIcon = action.checked?.let { on -> { Checkbox(checked = on, onCheckedChange = null) } },
                         onClick = { onMenu(false); action.onClick() },
-                        modifier = Modifier.widthIn(min = 200.dp),
+                        modifier = Modifier.widthIn(min = 200.dp).semantics {
+                            action.checked?.let { toggleableState = ToggleableState(it); role = Role.Checkbox }
+                        },
                     )
                 }
             }

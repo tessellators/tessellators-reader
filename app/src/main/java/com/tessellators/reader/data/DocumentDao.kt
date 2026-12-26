@@ -10,6 +10,10 @@ interface DocumentDao {
     @Query("SELECT * FROM documents WHERE hidden = 0 ORDER BY pinned DESC, last_opened_at DESC")
     fun recents(): Flow<List<DocumentEntity>>
 
+    /** Also true for removed PDFs, whose position is still kept. */
+    @Query("SELECT EXISTS(SELECT 1 FROM documents)")
+    fun hasHistory(): Flow<Boolean>
+
     @Query("SELECT * FROM documents WHERE fingerprint = :fingerprint")
     suspend fun get(fingerprint: String): DocumentEntity?
 

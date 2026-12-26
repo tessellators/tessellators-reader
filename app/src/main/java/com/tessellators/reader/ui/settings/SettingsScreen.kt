@@ -31,7 +31,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +40,6 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,11 +77,10 @@ import java.io.IOException
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(settings: Settings, onBack: () -> Unit, onHistoryCleared: () -> Unit) {
+fun SettingsScreen(settings: Settings, onBack: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as ReaderApp
     val store = app.settings
-    var confirmClear by rememberSaveable { mutableStateOf(false) }
     // Kept here, so the way back from the licences leads to the same place.
     val scroll = rememberScrollState()
 
@@ -103,7 +100,8 @@ fun SettingsScreen(settings: Settings, onBack: () -> Unit, onHistoryCleared: () 
                 .padding(bottom = 24.dp),
         ) {
             Spacer(Modifier.height(8.dp))
-            Card { DefaultAppRow() }
+            val defaultApp = rememberDefaultPdfApp()
+            if (defaultApp != DefaultPdfApp.Ours) Card { DefaultAppRow(defaultApp) }
 
             Section(R.string.settings_appearance)
             Card {
@@ -146,13 +144,6 @@ fun SettingsScreen(settings: Settings, onBack: () -> Unit, onHistoryCleared: () 
                     onChange = { app.scope.launch { store.setVolumeKeys(it) } },
                 )
                 SwitchRow(
-                    icon = R.drawable.ic_spread,
-                    title = stringResource(R.string.two_pages),
-                    body = stringResource(R.string.two_pages_body),
-                    checked = settings.twoPages,
-                    onChange = { app.scope.launch { store.setTwoPages(it) } },
-                )
-                SwitchRow(
                     icon = R.drawable.ic_rotation,
                     title = stringResource(R.string.lock_rotation),
                     body = stringResource(R.string.lock_rotation_body),
@@ -179,37 +170,9 @@ fun SettingsScreen(settings: Settings, onBack: () -> Unit, onHistoryCleared: () 
             Section(R.string.settings_updates)
             Card { UpdateRows(settings, app) }
 
-            Section(R.string.settings_privacy)
-            Card {
-                ActionRow(
-                    icon = R.drawable.ic_delete,
-                    title = stringResource(R.string.clear_history),
-                    body = stringResource(R.string.clear_history_body),
-                    color = MaterialTheme.colorScheme.error,
-                    onClick = { confirmClear = true },
-                )
-            }
-
             Section(R.string.settings_about)
             Card { AboutRows(onLicences = { licences = true }) }
         }
-    }
-
-    if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text(stringResource(R.string.clear_history_confirm_title)) },
-            text = { Text(stringResource(R.string.clear_history_confirm_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClear = false
-                    onHistoryCleared()
-                }) { Text(stringResource(R.string.clear), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) }
-            },
-        )
     }
 }
 
@@ -266,18 +229,13 @@ fun chooseDefaultPdfApp(activity: Activity?) {
 }
 
 @Composable
-private fun DefaultAppRow() {
+private fun DefaultAppRow(state: DefaultPdfApp) {
     val activity = LocalActivity.current
-    val state = rememberDefaultPdfApp()
     ActionRow(
         icon = R.drawable.ic_default,
-        title = stringResource(if (state == DefaultPdfApp.Ours) R.string.default_app_ours else R.string.default_app),
-        body = when (state) {
-            DefaultPdfApp.Ours -> stringResource(R.string.default_app_ours_body)
-            DefaultPdfApp.NotChosen -> stringResource(R.string.default_app_body)
-            is DefaultPdfApp.Other -> stringResource(R.string.default_app_other_body, state.label)
-        },
-        enabled = state != DefaultPdfApp.Ours,
+        title = stringResource(R.string.default_app),
+        body = if (state is DefaultPdfApp.Other) stringResource(R.string.default_app_other_body, state.label)
+        else stringResource(R.string.default_app_body),
         highlight = true,
         onClick = { chooseDefaultPdfApp(activity) },
     )
@@ -390,9 +348,9 @@ private fun RowIcon(@DrawableRes icon: Int, color: Color = MaterialTheme.colorSc
 }
 
 @Composable
-private fun RowText(title: String, body: String?, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
+private fun RowText(title: String, body: String?, modifier: Modifier = Modifier) {
     Column(modifier.padding(vertical = 12.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = color)
+        Text(title, style = MaterialTheme.typography.bodyLarge)
         if (body != null) {
             Text(
                 body,
@@ -411,7 +369,6 @@ private fun ActionRow(
     body: String?,
     enabled: Boolean = true,
     highlight: Boolean = false,
-    color: Color = Color.Unspecified,
     onClick: () -> Unit,
 ) {
     Row(
@@ -424,13 +381,9 @@ private fun ActionRow(
     ) {
         RowIcon(
             icon,
-            when {
-                highlight -> MaterialTheme.colorScheme.primary
-                color != Color.Unspecified -> color
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
-            },
+            if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        RowText(title, body, color = color)
+        RowText(title, body)
     }
 }
 

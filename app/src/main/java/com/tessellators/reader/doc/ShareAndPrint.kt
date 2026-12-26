@@ -43,7 +43,12 @@ fun DocumentEntity.print(context: Context, failedMessage: String) {
     val source = uri.toUri()
     val resolver = context.applicationContext.contentResolver
     context.getSystemService(PrintManager::class.java)
-        .print(fileName, OriginalFileAdapter(fileName, pageCount, failedMessage) { resolver.openInputStream(source) }, null)
+        .print(
+            fileName,
+            OriginalFileAdapter(fileName, pageCount, failedMessage) { resolver.openInputStream(source) },
+            // Only a suggestion: a printer without A4 and the person printing can still change it.
+            PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build(),
+        )
 }
 
 private class OriginalFileAdapter(

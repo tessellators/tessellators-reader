@@ -313,6 +313,9 @@ private fun Reader(
     val actions = buildList {
         if (zoomed) add(MenuAction(R.string.fit_page, R.drawable.ic_fit) { view?.moveTo(vm.position.copy(x = 0f, zoom = 1f)) })
         else if (perRow == 1) add(MenuAction(R.string.fit_text, R.drawable.ic_fit) { fitText() })
+        if (document.pageCount > 1) add(MenuAction(R.string.two_pages, R.drawable.ic_spread, settings.twoPages) {
+            app.scope.launch { app.settings.setTwoPages(!settings.twoPages) }
+        })
         add(MenuAction(R.string.share, R.drawable.ic_share) { share() })
         add(MenuAction(R.string.share_page, R.drawable.ic_image) { sharePage() })
         add(MenuAction(R.string.save_copy, R.drawable.ic_save) {
@@ -323,7 +326,7 @@ private fun Reader(
             }
         })
         add(MenuAction(R.string.print, R.drawable.ic_print) { printOriginal() })
-        add(MenuAction(R.string.settings, R.drawable.ic_settings, onSettings))
+        add(MenuAction(R.string.settings, R.drawable.ic_settings, onClick = onSettings))
     }
 
     // ---- Page ---------------------------------------------------------------------------------

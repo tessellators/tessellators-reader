@@ -14,11 +14,11 @@ A small, private PDF reader for Android that opens every PDF where you stopped.
 - Opens PDFs from the file picker, "Open with" and the share sheet, and reopens the last one at the exact spot.
 - Shows nothing but the page while you read. Tap for the controls: page slider, go to page, contents, page overview, search, share, save a copy and print.
 - Has four page modes, remembered for each PDF: Original, Paper, Dark and Calm, which is pure black. Photos keep their colours.
-- Fits the text to the width of the screen, which moves wide margins out of the way.
+- Fits the text to the width of the screen, which moves wide margins out of the way, or shows two pages side by side in landscape.
 - Dims below the system minimum with a swipe on the left edge.
 - Opens PDFs with a password. The password is never saved.
 - Keeps recent PDFs at hand, with pins for the ones you need often. Attachments from mail and chat get a private copy, so they open again later.
-- Offers settings for the theme, screen timeout, volume keys, two pages in landscape and rotation.
+- Offers settings for the theme, screen timeout, volume keys and rotation.
 
 ## Install
 

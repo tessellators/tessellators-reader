@@ -41,3 +41,6 @@ One line per non-obvious choice. Newest at the bottom.
 - Rotated images and images behind a complex clip stay inverted: their area is not a rectangle.
 - "Fit text to screen width" zooms to the content of the current and the next page. The library cannot crop pages.
 - Pinned PDFs keep their private copy even when space is needed for others.
+- A start with an "open this file" request whose permission is gone counts as a normal start and opens the last PDF. Android repeats the old request when the app is started from its icon after an update.
+- "Clear history" also shows, as "Clear kept reading positions", when Recents is empty but removed PDFs still have a stored position. Otherwise there would be no way to delete it.
+- Printing suggests A4 everywhere. Android would suggest Letter on phones set to US English.

@@ -24,6 +24,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -299,12 +300,21 @@ class ReaderFlowTest {
     }
 
     @Test fun landscapeShowsTwoPagesAndVolumeKeysTurnThem() {
-        runBlocking { app.settings.setTwoPages(true); app.settings.setVolumeKeys(true) }
+        runBlocking { app.settings.setVolumeKeys(true) }
         try {
             instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_90)
             open("guide.pdf")
             waitForPage(0)
+            menu("Two pages in landscape")
+            compose.waitUntil("two pages", WAIT) { runBlocking { app.settings.settings.first().twoPages } }
+            waitForPage(0)
             shoot("two-pages")
+            showControls()
+            compose.onNodeWithContentDescription("More options").performClick()
+            waitForText("Two pages in landscape")
+            compose.onNodeWithText("Two pages in landscape").assertIsOn()
+            shoot("two-pages-menu")
+            shell("input keyevent KEYCODE_BACK")
             // Two presses at most per row: the first finishes a row that is taller than the screen.
             compose.waitUntil("next row", WAIT) {
                 shell("input keyevent KEYCODE_VOLUME_DOWN")
@@ -355,7 +365,40 @@ class ReaderFlowTest {
         compose.onNodeWithContentDescription("Settings").performClick()
         waitForText("App theme")
         shoot("settings")
-        compose.onNode(hasText("Clear history")).assertExists()
+        for (gone in listOf("Clear history", "Two pages in landscape")) compose.onNodeWithText(gone).assertDoesNotExist()
+    }
+
+    @Test fun clearHistoryIsOnlyThereWithAHistory() {
+        launch(Intent(Intent.ACTION_MAIN).setClass(app, MainActivity::class.java))
+        waitForText("PDFs you open appear here.")
+        for (text in listOf("Clear history", "Clear kept reading positions")) compose.onNodeWithText(text).assertDoesNotExist()
+        open("guide.pdf")
+        waitForPage(0)
+        shell("input keyevent KEYCODE_BACK")
+        waitForText("Clear history")
+        shoot("clear-button")
+        runBlocking { app.database.documents().run { setHidden(mostRecent()!!.fingerprint, true) } }
+        waitForText("Clear kept reading positions")
+        shoot("clear-positions")
+        compose.onNodeWithText("Clear kept reading positions").performClick()
+        waitForText("Clear history?")
+        shoot("clear-question")
+        compose.onNodeWithText("Clear").performClick()
+        compose.waitUntil("nothing left to clear", WAIT) {
+            compose.onAllNodesWithText("Clear kept reading positions").fetchSemanticsNodes().isEmpty()
+        }
+        assertEquals(false, runBlocking { app.database.documents().hasHistory().first() })
+    }
+
+    /** What Android does after an app update: the request that opened the file comes again, without its permission. */
+    @Test fun startsWithTheLastPageWhenAnOldRequestHasNoPermission() {
+        open("guide.pdf")
+        waitForPage(0)
+        waitForCopyAndThumbnail()
+        onView { it!!.moveToPage(20) }
+        waitForPage(20)
+        launch(Intent(Intent.ACTION_VIEW, Uri.parse("content://com.android.contacts/contacts/1"), app, MainActivity::class.java))
+        waitForPage(20)
     }
 
     // ---- Deleting -----------------------------------------------------------------------------
@@ -505,7 +548,7 @@ class ReaderFlowTest {
             for (text in listOf("Settings", "App theme", "Default page mode", "Natural photos")) assertBright(top, text)
             compose.onNodeWithText("Tessellators Reader").performScrollTo()
             val bottom = shoot("dark-settings-end")
-            for (text in listOf("Check for updates", "Clear history", "Tessellators Reader")) assertBright(bottom, text)
+            for (text in listOf("Check for updates", "Tessellators Reader")) assertBright(bottom, text)
         } finally {
             runBlocking { app.settings.setTheme(AppTheme.System) }
         }
@@ -573,6 +616,15 @@ class ReaderFlowTest {
         compose.waitUntil("settings closed", WAIT) { compose.onAllNodesWithText("App theme").fetchSemanticsNodes().isEmpty() }
         Thread.sleep(3_000)
         shootOther("default-guide")
+        compose.waitUntil("the guide on screen", WAIT) { compose.onAllNodesWithText("App theme").fetchSemanticsNodes().isEmpty() }
+        shell("input keyevent KEYCODE_BACK")
+        waitForText("Recent")
+        shoot("default-recents")
+        compose.onNodeWithText("Make this your PDF app").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        waitForText("App theme")
+        shoot("default-settings")
+        compose.onNodeWithText("Make this your PDF app").assertDoesNotExist()
         // The new document replaced the intent by which the scenario would know the activity.
         scenario = null
         instrumentation.runOnMainSync {
