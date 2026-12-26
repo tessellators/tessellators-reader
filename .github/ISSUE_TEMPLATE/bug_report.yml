@@ -11,7 +11,7 @@ body:
     attributes:
       label: App version
       description: At the end of the settings
-      placeholder: "0.6.0-beta"
+      placeholder: "0.6.1-beta"
     validations:
       required: true
   - type: input
