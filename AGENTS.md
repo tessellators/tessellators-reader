@@ -5,19 +5,21 @@ Minimal Android PDF reader. Kotlin, Compose, Material 3, `androidx.pdf`. One mod
 ## Commands
 
 - Fast check: `./gradlew testDebugUnitTest lintDebug`
-- Everything CI builds: `./gradlew assembleDebug testDebugUnitTest lintDebug assembleRelease`
-- Emulator tests: `./gradlew connectedDebugAndroidTest` (slow emulator: `-Pandroid.testInstrumentationRunnerArguments.wait=300000`)
-- Needs JDK 21, Android platform 37.2 and access to `dl.google.com`.
+- Everything before a merge: `.\scripts\check.ps1` in PowerShell. It builds, tests, runs lint, checks the APK size and looks up known vulnerabilities.
+- Also the emulator tests: `.\scripts\check.ps1 -Device`. It takes the connected device or starts the emulator `-Avd` (slow emulator: set `WAIT` to `300000`). Results and screenshots are in `build/instrumented/`.
+- Needs JDK 21, Android platform 37.2, Git for Windows, Python and access to `dl.google.com` and `api.osv.dev`. The scripts take the paths from `JAVA_HOME`, `ANDROID_HOME` and `ANDROID_AVD_HOME`, or from `jdk.dir`, `sdk.dir` and `avd.dir` in `local.properties`.
+- Nothing runs on GitHub. There are no workflows, and Actions are switched off.
 
 ## Release
 
-1. Raise `reader.version` in `gradle.properties` and complete `CHANGELOG.md`. Versions end in `-beta`; fixes bump PATCH.
-2. Merge and wait until CI on `main` is green, then push the tag `v<version>`. The release workflow tests, builds, signs and makes a **draft** release with the APK and `SHA256SUMS.txt`.
-3. Check the draft: file names, checksums, the version inside the APK and the signing certificate. Then publish it.
-4. A release can also be started on GitHub's "New release" page with a new tag; the workflow adds the files to it.
-5. Never replace a file in a published release. Fix mistakes with a new version.
+1. Look for newer library versions and update what has a known security problem. Do this at least once a month, also without a release.
+2. Raise `reader.version` in `gradle.properties` and complete `CHANGELOG.md`. Versions end in `-beta`; fixes bump PATCH.
+3. Merge, run `.\scripts\check.ps1 -Device` on `main`, then push the tag `v<version>`.
+4. Run `.\scripts\release.ps1`. It tests, builds and signs a fresh clone of the tag and makes a **draft** release with the APK and `SHA256SUMS.txt`. `-DryRun` does everything except the release.
+5. Download the files of the draft and check names, checksum, the version inside the APK and the signing certificate. Then publish it.
+6. Never replace a file in a published release. Fix mistakes with a new version.
 
-The signing key exists once and never enters the repository. `scripts/setup-signing.ps1` made it and stored it as the secrets `READER_KEYSTORE_BASE64`, `READER_KEYSTORE_PASSWORD`, `READER_KEY_ALIAS` and `READER_KEY_PASSWORD`. A local signed build reads the same values, with `READER_KEYSTORE_FILE` as a path, from environment variables or `local.properties`.
+The signing key exists once and never enters the repository. It is in `signing/`, which git ignores: `tessellators-reader-release.jks` and `password.txt`. Keep a backup of both in a safe place, such as a password manager. Without them no new version can update an installed app. `release.ps1` hands them to Gradle as `READER_KEYSTORE_FILE`, `READER_KEYSTORE_PASSWORD`, `READER_KEY_ALIAS` and `READER_KEY_PASSWORD`, for its own process only.
 
 ## Map (`app/src/main/java/com/tessellators/reader`)
 
