@@ -6,7 +6,7 @@ Minimal Android PDF reader. Kotlin, Compose, Material 3, `androidx.pdf`. One mod
 
 - Fast check: `./gradlew testDebugUnitTest lintDebug`
 - Everything before a merge: `.\scripts\check.ps1` in PowerShell. It builds, tests, runs lint, checks the APK size and looks up known vulnerabilities.
-- Also the emulator tests: `.\scripts\check.ps1 -Device`. It takes the connected device or starts the emulator `-Avd` (slow emulator: set `WAIT` to `300000`). Results and screenshots are in `build/instrumented/`.
+- Also the emulator tests: `.\scripts\check.ps1 -Device`. It takes the connected phone, or the emulator `-Avd` on port 5580, which it starts if needed. Emulators on other ports are left alone; `ANDROID_SERIAL` overrides the choice (slow emulator: set `WAIT` to `300000`). Results and screenshots are in `build/instrumented/`.
 - Needs JDK 21, Android platform 37.2, Git for Windows, Python and access to `dl.google.com` and `api.osv.dev`. The scripts take the paths from `JAVA_HOME`, `ANDROID_HOME` and `ANDROID_AVD_HOME`, or from `jdk.dir`, `sdk.dir` and `avd.dir` in `local.properties`.
 - Nothing runs on GitHub. There are no workflows, and Actions are switched off.
 
