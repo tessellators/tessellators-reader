@@ -10,8 +10,10 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.tessellators.reader.BuildConfig
 import com.tessellators.reader.ui.reader.DefaultPageMode
 import com.tessellators.reader.ui.reader.PageMode
+import com.tessellators.reader.update.Version
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -33,7 +35,7 @@ data class Settings(
     /** null until the user has answered the question at first launch. */
     val updateChecks: Boolean? = null,
     val lastUpdateCheck: Long = 0,
-    /** Newest version seen by the last check, e.g. "0.5.0-beta". */
+    /** Newest version seen by the last check, e.g. "0.5.0-beta". Only set if newer than this one. */
     val availableUpdate: String? = null,
     /** Dim level per page mode. No entry means the system brightness is left alone. */
     val dimLevels: Map<PageMode, Float> = emptyMap(),
@@ -93,7 +95,8 @@ class SettingsStore(context: Context) {
         defaultOffered = p[DEFAULT_OFFERED] ?: false,
         updateChecks = p[UPDATE_CHECKS],
         lastUpdateCheck = p[LAST_CHECK] ?: 0,
-        availableUpdate = p[AVAILABLE],
+        // Saved before the app was updated, it may name the version that is installed by now.
+        availableUpdate = p[AVAILABLE]?.let { Version.newest(BuildConfig.VERSION_NAME, listOf(it))?.toString() },
         dimLevels = buildMap { PageMode.entries.forEach { mode -> p[dimKey(mode)]?.let { put(mode, it) } } },
     )
 
