@@ -14,7 +14,7 @@ One line per non-obvious choice. Newest at the bottom.
 - Dynamic colour off: the violet, pink and gold tiles of Tessellators Player (replaces the amber of the first betas). Paper mode gets its own warm controls.
 - Built-in Kotlin of AGP 9; `org.jetbrains.kotlin.android` is declared `apply false` only to pin KGP 2.5.0.
 - Versioning: `MAJOR.MINOR.PATCH-beta`, no counter; fixes bump PATCH (0.1.0-beta, 0.1.1-beta). Valid SemVer, so 0.1.0-beta < 0.1.0. `versionCode = major*1e6 + minor*1e4 + patch*100 + (1 beta, 2 final)`.
-- Releases are built and signed only by GitHub Actions from `v*` tags; the keystore never enters the repo.
+- Releases are built and signed only from a fresh clone of a `v*` tag; the keystore never enters the repo.
 - Debug builds use the `.debug` application id suffix so they install next to release builds.
 - The Application returns early in androidx.pdf's isolated sandbox process; binding services there crashes it.
 - `ReaderPdfView` extends the library's `PdfView` instead of using its Compose wrapper: exact positions, page turns and the dimming swipe need the view itself. It hides the library's scroll handle through a restricted setter, because there is no public one.
@@ -31,7 +31,7 @@ One line per non-obvious choice. Newest at the bottom.
 - Printing a password-protected PDF is refused up front: the print system cannot open the original bytes.
 - Update check: `/releases`, not `/releases/latest`, which leaves out betas. Only the tag is used; the page address is built from the parsed version.
 - With TalkBack on, controls stay visible; finding them must not depend on a timed tap.
-- Emulator tests also run on pull requests; they open the app with real PDFs.
+- Emulator tests also run before a merge; they open the app with real PDFs.
 - In-document links the platform renderer does not report (direct `/Dest` and `/Fit` targets, common in Word exports) come from the outline parser, in the same isolated process.
 - Icon: Prism Book, the four tiles of the Player's Prism Play folded into an open book.
 - `ReaderTheme` sets the text colour itself: screens without a `Surface` had black text in the dark theme.
@@ -44,3 +44,4 @@ One line per non-obvious choice. Newest at the bottom.
 - A start with an "open this file" request whose permission is gone counts as a normal start and opens the last PDF. Android repeats the old request when the app is started from its icon after an update.
 - "Clear history" also shows, as "Clear kept reading positions", when Recents is empty but removed PDFs still have a stored position. Otherwise there would be no way to delete it.
 - Printing suggests A4 everywhere. Android would suggest Letter on phones set to US English.
+- Checks and releases run on the maintainer's PC, not on GitHub (`DEV-25`, `DEV-30`). Dependencies are scanned and updated by hand before each release, at least once a month (`DEV-15`, `SEC-22`).
