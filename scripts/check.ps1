@@ -7,6 +7,7 @@ param([switch]$Device, [string]$Avd = "reader")
 function Test-OnDevice {
     $env:Path = "$env:ANDROID_HOME\platform-tools;$env:Path"
     $emulator = $null
+    $chosen = $env:ANDROID_SERIAL
     if (-not $env:ANDROID_SERIAL) {
         $connected = @(adb devices | Select-String '^(\S+)\s+device$' | ForEach-Object { $_.Matches[0].Groups[1].Value })
         if ($connected.Count -gt 1) { throw "Several devices are connected. Choose one with ANDROID_SERIAL: $connected" }
@@ -30,7 +31,8 @@ function Test-OnDevice {
         }
         Invoke-Tool "Emulator tests on $env:ANDROID_SERIAL" { & $bash scripts/instrumented.sh }
     } finally {
-        if ($emulator) { adb emu kill | Out-Null; $env:ANDROID_SERIAL = $null }
+        if ($emulator) { adb emu kill | Out-Null }
+        $env:ANDROID_SERIAL = $chosen
     }
 }
 
