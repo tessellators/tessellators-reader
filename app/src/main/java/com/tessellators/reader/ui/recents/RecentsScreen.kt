@@ -187,6 +187,7 @@ fun RecentsScreen(
                 )
             }
             if (all != null && all.isEmpty()) {
+                settings.availableUpdate?.let { UpdateNotice(it) }
                 Empty(Modifier.weight(1f)) {
                     // Nothing is listed, but the positions of removed PDFs are still there.
                     if (hasHistory) ClearButton(R.string.clear_positions) { confirmClear = true }
@@ -210,10 +211,7 @@ fun RecentsScreen(
                 LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
                     settings.availableUpdate?.let { version ->
                         item(key = "update") {
-                            Notice(
-                                R.drawable.ic_update, stringResource(R.string.update_available, version), null,
-                                stringResource(R.string.update_view), { context.openReleasePage(version) }, null,
-                            )
+                            UpdateNotice(version)
                         }
                     }
                     if (!filtering && offerDefault) {
@@ -367,6 +365,15 @@ private fun ListTitle(text: Int) = Text(
     color = MaterialTheme.colorScheme.primary,
     modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 4.dp).semantics { heading() },
 )
+
+@Composable
+private fun UpdateNotice(version: String) {
+    val context = LocalContext.current
+    Notice(
+        R.drawable.ic_update, stringResource(R.string.update_available, version), null,
+        stringResource(R.string.update_view), { context.openReleasePage(version) }, null,
+    )
+}
 
 /** A quiet line with one action. [onDismiss] adds a way to say no for good. */
 @Composable

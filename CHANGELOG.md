@@ -4,6 +4,13 @@ Changes that users notice. The format follows [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+## [0.7.1-beta] - 2026-12-27
+
+### Fixed
+
+- After an update, the app no longer offers the version that is already installed.
+- The notice about a new version also shows in Recents when the list is empty.
+
 ## [0.7.0-beta] - 2026-12-27
 
 ### Changed

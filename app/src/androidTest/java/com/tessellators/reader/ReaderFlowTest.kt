@@ -368,6 +368,27 @@ class ReaderFlowTest {
         for (gone in listOf("Clear history", "Two pages in landscape")) compose.onNodeWithText(gone).assertDoesNotExist()
     }
 
+    /** The result of the last check stays stored when the app is updated. */
+    @Test fun offersOnlyAVersionNewerThanThisOne() {
+        fun found(version: String) = runBlocking { app.settings.setUpdateResult(System.currentTimeMillis(), version) }
+        val installed = BuildConfig.VERSION_NAME.removeSuffix("-debug")
+        runBlocking { app.settings.setUpdateChecks(true) }
+        found("99.0.0")
+        launch(Intent(Intent.ACTION_MAIN).setClass(app, MainActivity::class.java))
+        waitForText("Version 99.0.0 is available")
+        compose.onNodeWithText("PDFs you open appear here.").assertIsDisplayed()
+        shoot("update-empty")
+        found(installed)
+        compose.waitUntil("no offer in Recents", WAIT) {
+            compose.onAllNodesWithText("is available", substring = true).fetchSemanticsNodes().isEmpty()
+        }
+        compose.onNodeWithContentDescription("Settings").performClick()
+        waitForText("Check now")
+        compose.onNodeWithText("Version $installed is available").assertDoesNotExist()
+        found("99.0.0")
+        waitForText("Version 99.0.0 is available")
+    }
+
     @Test fun clearHistoryIsOnlyThereWithAHistory() {
         launch(Intent(Intent.ACTION_MAIN).setClass(app, MainActivity::class.java))
         waitForText("PDFs you open appear here.")
