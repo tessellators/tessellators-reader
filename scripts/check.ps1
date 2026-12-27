@@ -9,11 +9,14 @@ function Test-OnDevice {
     $emulator = $null
     $chosen = $env:ANDROID_SERIAL
     if (-not $env:ANDROID_SERIAL) {
-        $connected = @(adb devices | Select-String '^(\S+)\s+device$' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+        # Emulators on other ports belong to other projects and are left alone.
+        $own = "emulator-5580"
+        $connected = @(adb devices | Select-String '^(\S+)\s+device$' | ForEach-Object { $_.Matches[0].Groups[1].Value } |
+            Where-Object { $_ -eq $own -or $_ -notlike "emulator-*" })
         if ($connected.Count -gt 1) { throw "Several devices are connected. Choose one with ANDROID_SERIAL: $connected" }
         if ($connected.Count -eq 1) { $env:ANDROID_SERIAL = $connected[0] }
         else {
-            $env:ANDROID_SERIAL = "emulator-5580"
+            $env:ANDROID_SERIAL = $own
             $emulator = Start-Process "$env:ANDROID_HOME\emulator\emulator.exe" -PassThru -WindowStyle Hidden `
                 -ArgumentList "-avd", $Avd, "-port", "5580", "-no-window", "-no-audio", "-no-boot-anim", "-no-snapshot"
         }
