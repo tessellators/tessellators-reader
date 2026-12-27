@@ -1,4 +1,4 @@
-# Tessellators Reader
+# Reader
 
 Minimal Android PDF reader. Kotlin, Compose, Material 3, `androidx.pdf`. One module, no DI, no navigation library.
 
@@ -37,7 +37,7 @@ The signing key exists once and never enters the repository. It is in `signing/`
 
 - PDFs are untrusted: parse them only in an isolated process.
 - Network code only in `update/`, only after opt-in. No storage permissions. No new library unless a feature is impossible without it.
-- Look and feel follow Tessellators Player: its tile colours, Inter, rounded cards. Check every screen in the dark and the light theme.
+- Look and feel follow Player: its tile colours, Inter, rounded cards. Check every screen in the dark and the light theme.
 - Nothing visible while reading. Text at least 14 sp, touch targets at least 48 dp, all text in `strings.xml`.
 - Non-obvious choices get one line in `DECISIONS.md`.
 - Commits, pull requests and comments name no assistant as author, and no tool adds a line about itself.

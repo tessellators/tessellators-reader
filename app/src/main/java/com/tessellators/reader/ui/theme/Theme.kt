@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tessellators.reader.R
 
-/** The tile colours of the mark, shared with Tessellators Player. */
+/** The tile colours of the mark, shared with Player. */
 object Prism {
     val Violet = Color(0xFF8B6CFF)
     val Pink = Color(0xFFFF5FA2)
@@ -120,7 +120,7 @@ private fun inter(weight: Int) = Font(
     R.font.inter, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
 )
 
-/** As in Tessellators Player. Scripts it does not cover fall back to the system font. */
+/** As in Player. Scripts it does not cover fall back to the system font. */
 private val Inter = FontFamily(inter(400), inter(500), inter(600), inter(700))
 
 /** The Material type scale in Inter, nothing below 14 sp. */

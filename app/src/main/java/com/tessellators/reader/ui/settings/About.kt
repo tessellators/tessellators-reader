@@ -43,6 +43,11 @@ internal fun AboutRows(onLicences: () -> Unit) {
         Column(Modifier.padding(start = 16.dp)) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleSmall)
             Text(
+                stringResource(R.string.about_maker),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
                 stringResource(R.string.version, BuildConfig.VERSION_NAME),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

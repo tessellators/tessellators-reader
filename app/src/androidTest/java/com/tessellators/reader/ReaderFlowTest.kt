@@ -546,9 +546,9 @@ class ReaderFlowTest {
             waitForText("App theme")
             val top = shoot("dark-settings")
             for (text in listOf("Settings", "App theme", "Default page mode", "Natural photos")) assertBright(top, text)
-            compose.onNodeWithText("Tessellators Reader").performScrollTo()
+            compose.onNodeWithText("Reader").performScrollTo()
             val bottom = shoot("dark-settings-end")
-            for (text in listOf("Check for updates", "Tessellators Reader")) assertBright(bottom, text)
+            for (text in listOf("Check for updates", "Reader")) assertBright(bottom, text)
         } finally {
             runBlocking { app.settings.setTheme(AppTheme.System) }
         }
@@ -606,13 +606,13 @@ class ReaderFlowTest {
         compose.onNodeWithContentDescription("Settings").performClick()
         waitForText("Make this your PDF app")
         compose.onNodeWithText("Make this your PDF app").performClick()
-        waitForOther("the question") { node("Always") != null || node("Tessellators Reader") != null }
+        waitForOther("the question") { node("Always") != null || node("Reader") != null }
         shootOther("default-question")
         // With only two apps Android may already suggest one of them.
-        if (node("Always")?.isEnabled != true) tapOther("Tessellators Reader")
+        if (node("Always")?.isEnabled != true) tapOther("Reader")
         tapOther("Always")
         waitForOther("the default") { DefaultPdfApp.of(app) == DefaultPdfApp.Ours }
-        waitForOther("the guide") { runBlocking { app.database.documents().mostRecent()?.displayName } == "Tessellators Reader guide.pdf" }
+        waitForOther("the guide") { runBlocking { app.database.documents().mostRecent()?.displayName } == "Reader guide.pdf" }
         compose.waitUntil("settings closed", WAIT) { compose.onAllNodesWithText("App theme").fetchSemanticsNodes().isEmpty() }
         Thread.sleep(3_000)
         shootOther("default-guide")
