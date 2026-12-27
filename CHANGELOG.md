@@ -4,6 +4,10 @@ Changes that users notice. The format follows [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Changed
+
+- The app is now called Reader. Your settings and data stay.
+
 ## [0.6.1-beta] - 2026-12-26
 
 ### Changed

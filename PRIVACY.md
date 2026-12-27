@@ -1,4 +1,4 @@
-# Privacy policy of Tessellators Reader
+# Privacy policy of Reader
 
 The app has no accounts, no ads, no analytics and no crash reports.
 

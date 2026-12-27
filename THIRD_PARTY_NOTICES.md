@@ -1,6 +1,6 @@
 # Third-party notices
 
-Tessellators Reader contains the work of others. Their licences continue to apply to their parts. This list covers the release dependencies of the app, including the ones that other libraries bring along.
+Reader contains the work of others. Their licences continue to apply to their parts. This list covers the release dependencies of the app, including the ones that other libraries bring along.
 
 ## Libraries in the app
 

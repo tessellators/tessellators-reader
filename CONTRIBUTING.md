@@ -1,4 +1,4 @@
-# Contributing to Tessellators Reader
+# Contributing to Reader
 
 Thank you for helping. Issues, ideas, design feedback and pull requests are welcome.
 

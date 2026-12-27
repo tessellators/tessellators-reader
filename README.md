@@ -1,6 +1,6 @@
-# Tessellators Reader
+# Reader
 
-A small, private PDF reader for Android that opens every PDF where you stopped.
+A small, private PDF reader for Android that opens every PDF where you stopped, by Tessellators.
 
 **Beta** for Android 12 and newer. The app works day to day, but it is new. Expect rough edges and [say what you notice](https://github.com/tessellators/tessellators-reader/issues/new/choose).
 
@@ -24,7 +24,7 @@ A small, private PDF reader for Android that opens every PDF where you stopped.
 
 1. Open the [releases](https://github.com/tessellators/tessellators-reader/releases) on your phone and download `tessellators-reader-<version>.apk` from the newest one.
 2. Open the file. Android asks once whether your browser or file manager may install apps. Allow it.
-3. To make it your default PDF app, open Settings in the app, tap "Make this your PDF app", choose Tessellators Reader, then "Always". Some apps, such as Drive, still use their own viewer.
+3. To make it your default PDF app, open Settings in the app, tap "Make this your PDF app", choose Reader, then "Always". Some apps, such as Drive, still use their own viewer.
 
 New versions install over the old one and keep your data. [SECURITY.md](SECURITY.md) says how to check the file before you install it.
 
@@ -65,7 +65,7 @@ Open source. Free for everyone. Issues, ideas and pull requests are welcome. Rea
 
 ## Disclaimer
 
-Agentic AI was used to build Tessellators Reader, directed by a person. This includes code, tests and documents. Testing does not prove that it is free of errors, security problems or behaviour that differs from the description.
+Agentic AI was used to build Reader, directed by a person. This includes code, tests and documents. Testing does not prove that it is free of errors, security problems or behaviour that differs from the description.
 
 Review and verify the code yourself before you install it, build on it or trust it with your data. You use it at your own risk.
 

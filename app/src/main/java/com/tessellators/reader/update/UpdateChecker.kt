@@ -47,7 +47,7 @@ class UpdateChecker(private val settings: SettingsStore) {
 
     /** null when the repository is not visible. The list includes betas, unlike "releases/latest". */
     private fun fetchTags(): List<String>? {
-        val connection = URL("https://api.github.com/repos/$REPO/releases?per_page=20").openConnection() as HttpURLConnection
+        val connection = URL("https://api.github.com/repositories/$REPO_ID/releases?per_page=20").openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 10_000
             connection.readTimeout = 10_000
@@ -70,6 +70,8 @@ class UpdateChecker(private val settings: SettingsStore) {
 
     companion object {
         private const val REPO = "tessellators/tessellators-reader"
+        /** The same repository. Unlike the name it never changes, so a rename needs no redirect, which is refused. */
+        private const val REPO_ID = 1511346946
         /** Twenty releases are about 50 KB. */
         private const val MAX_BYTES = 1024 * 1024
         private const val DAY_MS = 24 * 60 * 60 * 1000L
