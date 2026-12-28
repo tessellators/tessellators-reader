@@ -142,8 +142,8 @@ fun BlockView(block: Block, previous: Block?, next: Block?, look: TextLook, matc
                 var x = 0f
                 block.nest.forEachIndexed { i, level ->
                     if (level <= Block.QUOTE) {
-                        // One line from the first to the last block of a quote.
-                        val top = if (i < shared) 0f else space.toPx()
+                        // One line from the first to the last block of a quote. It covers the round end of the block above.
+                        val top = if (i < shared) -3.dp.toPx() else space.toPx()
                         val color = if (level == Block.QUOTE) look.ink.line else look.ink.alerts[-1 - level]
                         drawRoundRect(color, Offset(x, top), Size(3.dp.toPx(), size.height - top), CornerRadius(1.5.dp.toPx()))
                     }
