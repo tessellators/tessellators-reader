@@ -37,9 +37,15 @@ data class Settings(
     val lastUpdateCheck: Long = 0,
     /** Newest version seen by the last check, e.g. "0.5.0-beta". Only set if newer than this one. */
     val availableUpdate: String? = null,
+    /** Text size in Markdown files and books, one of [TEXT_SCALES]. */
+    val textScale: Float = 1f,
     /** Dim level per page mode. No entry means the system brightness is left alone. */
     val dimLevels: Map<PageMode, Float> = emptyMap(),
-)
+) {
+    companion object {
+        val TEXT_SCALES = listOf(0.8f, 0.9f, 1f, 1.1f, 1.25f, 1.4f, 1.6f, 1.85f, 2.1f)
+    }
+}
 
 private val Context.dataStore by preferencesDataStore(
     name = "settings",
@@ -61,6 +67,7 @@ class SettingsStore(context: Context) {
     suspend fun setLockRotation(value: Boolean) = store.edit { it[LOCK_ROTATION] = value }.let {}
 
     suspend fun setKeepPhotos(value: Boolean) = store.edit { it[KEEP_PHOTOS] = value }.let {}
+    suspend fun setTextScale(value: Float) = store.edit { it[TEXT_SCALE] = value }.let {}
     suspend fun setDefaultOffered(value: Boolean) = store.edit { it[DEFAULT_OFFERED] = value }.let {}
 
     suspend fun setUpdateChecks(value: Boolean) {
@@ -97,6 +104,7 @@ class SettingsStore(context: Context) {
         lastUpdateCheck = p[LAST_CHECK] ?: 0,
         // Saved before the app was updated, it may name the version that is installed by now.
         availableUpdate = p[AVAILABLE]?.let { Version.newest(BuildConfig.VERSION_NAME, listOf(it))?.toString() },
+        textScale = p[TEXT_SCALE]?.takeIf { it in Settings.TEXT_SCALES } ?: 1f,
         dimLevels = buildMap { PageMode.entries.forEach { mode -> p[dimKey(mode)]?.let { put(mode, it) } } },
     )
 
@@ -113,6 +121,7 @@ class SettingsStore(context: Context) {
         val UPDATE_CHECKS = booleanPreferencesKey("update_checks")
         val LAST_CHECK = longPreferencesKey("last_update_check")
         val AVAILABLE = stringPreferencesKey("available_update")
+        val TEXT_SCALE = floatPreferencesKey("text_scale")
         fun dimKey(mode: PageMode) = floatPreferencesKey("dim_${mode.name}")
     }
 }

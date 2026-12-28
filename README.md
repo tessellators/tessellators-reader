@@ -1,6 +1,6 @@
 # Reader
 
-A small, private PDF reader for Android that opens every PDF where you stopped, by Tessellators.
+A small, private reader for PDF, EPUB and Markdown files on Android that opens everything where you stopped, by Tessellators.
 
 **Beta** for Android 12 and newer. The app works day to day, but it is new. Expect rough edges and [say what you notice](https://github.com/tessellators/tessellators-reader/issues/new/choose).
 
@@ -11,13 +11,14 @@ A small, private PDF reader for Android that opens every PDF where you stopped, 
 
 ## What it does
 
-- Opens PDFs from the file picker, "Open with" and the share sheet, and reopens the last one at the exact spot.
-- Shows nothing but the page while you read. Tap for the controls: page slider, go to page, contents, page overview, search, share, save a copy and print.
-- Has four page modes, remembered for each PDF: Original, Paper, Dark and Calm, which is pure black. Photos keep their colours.
-- Fits the text to the width of the screen, which moves wide margins out of the way, or shows two pages side by side in landscape.
+- Opens PDFs, EPUB books and Markdown files from the file picker, "Open with" and the share sheet, and reopens the last one at the exact spot.
+- Shows Markdown as formatted text and books in a clear layout of its own, both with a text size to choose.
+- Shows nothing but the page while you read. Tap for the controls: page slider, go to page, contents, page overview, search, share, save a copy and print. Page overview and printing are for PDFs only.
+- Has four page modes, remembered for each file: Original, Paper, Dark and Calm, which is pure black. Photos keep their colours.
+- Fits the text of a PDF to the width of the screen, which moves wide margins out of the way, or shows two pages side by side in landscape.
 - Dims below the system minimum with a swipe on the left edge.
 - Opens PDFs with a password. The password is never saved.
-- Keeps recent PDFs at hand, with pins for the ones you need often. Attachments from mail and chat get a private copy, so they open again later.
+- Keeps recent files at hand, with pins for the ones you need often. Attachments from mail and chat get a private copy, so they open again later.
 - Offers settings for the theme, screen timeout, volume keys and rotation.
 
 ## Install
@@ -32,7 +33,7 @@ New versions install over the old one and keep your data. [SECURITY.md](SECURITY
 
 - No accounts, ads, analytics or storage permission.
 - The only network use is an optional check for new versions. It is off until you turn it on.
-- PDFs are decoded in separate processes without permissions.
+- Files are decoded in separate processes without permissions. No script in a file ever runs, and nothing that a file refers to on the internet is loaded.
 
 The details are in [PRIVACY.md](PRIVACY.md). [SECURITY.md](SECURITY.md) says how to report a problem.
 

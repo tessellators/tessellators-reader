@@ -17,4 +17,10 @@ class CachePolicyTest {
     @Test fun evictsOnlyAsManyAsNeeded() = assertEquals(listOf("old", "mid"), evicted(41, 100))
 
     @Test fun evictsAllForAFileOfTheFullCap() = assertEquals(listOf("old", "mid", "new"), evicted(100, 100))
+
+    @Test fun filesInUseOutliveAFloodOfNewOnes() {
+        val book = Entry("book", 30, 1, started = true)
+        val flood = (2L..8L).map { Entry("new$it", 10, it) }
+        assertEquals(listOf("new2", "new3"), CachePolicy.toEvict(flood + book, 20, 100).map { it.fingerprint })
+    }
 }

@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">Reader</string>
-    <string name="open_file">Open a PDF</string>
+    <string name="open_file">Open a file</string>
     <string name="cancel">Cancel</string>
     <string name="back">Back</string>
     <string name="close">Close</string>
@@ -8,9 +8,9 @@
 
     <!-- Recents -->
     <string name="recents_title">Recent</string>
-    <string name="recents_empty">PDFs you open appear here.</string>
-    <string name="filter_hint">Find a PDF</string>
-    <string name="filter_none">No PDF with that name.</string>
+    <string name="recents_empty">Files you open appear here.</string>
+    <string name="filter_hint">Find a file</string>
+    <string name="filter_none">No file with that name.</string>
     <string name="page_x_of_y">Page %1$d of %2$d</string>
     <string name="remove_from_recents">Remove from recents</string>
     <string name="removed_from_recents">Removed. The reading position is kept.</string>
@@ -28,8 +28,10 @@
     <!-- Opening and errors -->
     <string name="loading">Opening</string>
     <string name="error_title">This file can\'t be opened</string>
-    <string name="error_body">It may be damaged, not a PDF, or no longer available.</string>
+    <string name="error_body">It may be damaged, no longer available, or not a PDF, EPUB or Markdown file.</string>
     <string name="error_back">Back to recents</string>
+    <string name="protected_title">This book is copy-protected</string>
+    <string name="protected_body">Only the app or device it was sold for can open it. Reader opens EPUB books without copy protection.</string>
     <string name="password_title">Password required</string>
     <string name="password_body">This PDF is protected. The password is used once and never saved.</string>
     <string name="password_label">Password</string>
@@ -80,6 +82,19 @@
     <string name="print_failed">This file can\'t be printed.</string>
     <string name="print_protected">Android can\'t print password-protected PDFs.</string>
 
+    <!-- Markdown and EPUB -->
+    <string name="text_size">Text size</string>
+    <string name="text_smaller">Smaller text</string>
+    <string name="text_larger">Larger text</string>
+    <string name="position_slider">Position</string>
+    <string name="share_of_text">%1$d\u00A0%%</string>
+    <string name="share_read">%1$d\u00A0%% read</string>
+    <string name="back_to_share">Back to %1$d\u00A0%%</string>
+    <string name="link_beside">This link leads to another file, which Reader can\'t see. Open that file itself.</string>
+    <string name="picture_missing">Picture not included in this file</string>
+    <string name="task_done">Done</string>
+    <string name="task_open">Not done</string>
+
     <!-- Settings -->
     <string name="settings_appearance">Appearance</string>
     <string name="settings_reading">Reading</string>
@@ -89,9 +104,9 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="default_page_mode">Default page mode</string>
-    <string name="default_page_mode_body">For PDFs where you haven\'t picked one. Auto follows the phone.</string>
+    <string name="default_page_mode_body">For files where you haven\'t picked one. Auto follows the phone.</string>
     <string name="keep_photos">Natural photos</string>
-    <string name="keep_photos_body">Photos keep their colours in Dark and Calm</string>
+    <string name="keep_photos_body">Photos in PDFs keep their colours in Dark and Calm</string>
     <string name="default_app">Make this your PDF app</string>
     <string name="default_app_body">Android asks which app to use. Choose Reader, then Always.</string>
     <string name="default_app_other_body">%1$s opens PDFs now. Tap, choose Clear default preferences, then come back here.</string>
@@ -99,7 +114,7 @@
     <string name="not_now">Not now</string>
     <string name="guide_name" translatable="false">Reader guide.pdf</string>
     <string name="keep_awake">Keep screen awake</string>
-    <string name="keep_awake_body">While a PDF is open</string>
+    <string name="keep_awake_body">While a file is open</string>
     <string name="volume_keys">Volume keys turn pages</string>
     <string name="two_pages">Two pages in landscape</string>
     <string name="lock_rotation">Lock rotation</string>
@@ -122,7 +137,7 @@
     <string name="clear_history">Clear history</string>
     <string name="clear_positions">Clear kept reading positions</string>
     <string name="clear_history_confirm_title">Clear history?</string>
-    <string name="clear_history_confirm_body">This deletes the list, reading positions and private copies. Your PDF files stay where they are, but those from mail or chat have to be opened from there again.</string>
+    <string name="clear_history_confirm_body">This deletes the list, reading positions and private copies. Your files stay where they are, but those from mail or chat have to be opened from there again.</string>
     <string name="clear">Clear</string>
     <string name="settings_about">About</string>
     <string name="version">Version %1$s</string>
@@ -142,6 +157,8 @@
     <string name="licence_apache_parts">For AndroidX, Jetpack Compose, Material Components for Android, Kotlin, kotlinx.coroutines, kotlinx.serialization, atomicfu, Okio, Guava ListenableFuture, Error Prone annotations, JetBrains annotations and JSpecify, and for Reader itself.</string>
     <string name="licence_bsd">BSD 3-Clause License</string>
     <string name="licence_bsd_parts">For Protocol Buffers, a part of AndroidX DataStore.</string>
+    <string name="licence_bsd2">BSD 2-Clause License</string>
+    <string name="licence_bsd2_parts">For commonmark-java and its extensions, which read Markdown.</string>
     <string name="licence_ofl">SIL Open Font License 1.1</string>
     <string name="licence_ofl_parts">For the Inter typeface.</string>
 </resources>

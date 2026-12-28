@@ -34,9 +34,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.pdf.PdfPoint
@@ -47,8 +50,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import com.tessellators.reader.data.DocumentEntity
 import com.tessellators.reader.data.ReaderDatabase
 import com.tessellators.reader.doc.DefaultPdfApp
+import com.tessellators.reader.doc.DocumentOpener
+import com.tessellators.reader.doc.Fingerprint
 import com.tessellators.reader.outline.PageLink
 import com.tessellators.reader.settings.AppTheme
 import com.tessellators.reader.ui.reader.DefaultPageMode
@@ -70,7 +76,7 @@ import org.junit.Test
 import org.junit.rules.TestName
 import org.junit.runner.RunWith
 
-/** Drives the real app with bundled PDFs: 60 pages with outline and links, and a locked copy. */
+/** Drives the real app with bundled files: a PDF of 60 pages with outline and links, a locked copy, a Markdown file and a book. */
 @RunWith(AndroidJUnit4::class)
 class ReaderFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -124,8 +130,8 @@ class ReaderFlowTest {
 
     private fun waitForPage(page: Int) = compose.waitUntil("page $page", WAIT) { onView { v -> v?.takeIf { it.ready }?.position?.page } == page }
 
-    private fun waitForText(text: String) =
-        compose.waitUntil("text $text", WAIT) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitForText(text: String, part: Boolean = false) =
+        compose.waitUntil("text $text", WAIT) { compose.onAllNodesWithText(text, substring = part).fetchSemanticsNodes().isNotEmpty() }
 
     private fun showControls() {
         if (compose.onAllNodesWithText("/ 60", substring = true).fetchSemanticsNodes().isNotEmpty()) return
@@ -360,7 +366,7 @@ class ReaderFlowTest {
     @Test fun settingsAndFirstLaunchQuestion() {
         runBlocking { app.database.documents().deleteAll() }
         launch(Intent(Intent.ACTION_MAIN).setClass(app, MainActivity::class.java))
-        waitForText("PDFs you open appear here.")
+        waitForText("Files you open appear here.")
         shoot("empty")
         compose.onNodeWithContentDescription("Settings").performClick()
         waitForText("App theme")
@@ -376,7 +382,7 @@ class ReaderFlowTest {
         found("99.0.0")
         launch(Intent(Intent.ACTION_MAIN).setClass(app, MainActivity::class.java))
         waitForText("Version 99.0.0 is available")
-        compose.onNodeWithText("PDFs you open appear here.").assertIsDisplayed()
+        compose.onNodeWithText("Files you open appear here.").assertIsDisplayed()
         shoot("update-empty")
         found(installed)
         compose.waitUntil("no offer in Recents", WAIT) {
@@ -391,7 +397,7 @@ class ReaderFlowTest {
 
     @Test fun clearHistoryIsOnlyThereWithAHistory() {
         launch(Intent(Intent.ACTION_MAIN).setClass(app, MainActivity::class.java))
-        waitForText("PDFs you open appear here.")
+        waitForText("Files you open appear here.")
         for (text in listOf("Clear history", "Clear kept reading positions")) compose.onNodeWithText(text).assertDoesNotExist()
         open("guide.pdf")
         waitForPage(0)
@@ -424,7 +430,7 @@ class ReaderFlowTest {
 
     // ---- Deleting -----------------------------------------------------------------------------
 
-    /** What is stored about documents. The PDFs that this test lends to the app are not. */
+    /** What is stored about documents. The files that this test lends to the app are not. */
     private fun stored() = listOf(File(app.filesDir, "documents"), File(app.filesDir, "thumbs"), File(app.cacheDir, "shared"))
         .flatMap { it.listFiles().orEmpty().toList() }.map { it.name }.filterNot { it.startsWith("test-") }.sorted()
 
@@ -441,13 +447,11 @@ class ReaderFlowTest {
         runBlocking {
             assertTrue("a shared page", app.sharedPages.add(fingerprint, picture) != null)
             assertEquals(3, stored().size)
-            val document = SandboxedPdfLoader(app).openDocument(uri("guide.pdf"))
             app.opener.clearHistory()
             assertEquals(emptyList<String>(), stored())
             // Work that began before and only now gets to writing.
-            app.thumbnails.ensure(fingerprint, document)
+            app.thumbnails.ensure(fingerprint) { picture }
             assertEquals(null, app.sharedPages.add(fingerprint, picture))
-            document.close()
             assertEquals(emptyList<String>(), stored())
             // The private copy is still being made when the history is cleared.
             app.opener.open(uri("guide.pdf"))
@@ -516,7 +520,7 @@ class ReaderFlowTest {
             for (theme in listOf(AppTheme.Dark, AppTheme.Light)) {
                 runBlocking { app.settings.setTheme(theme) }
                 launch(Intent(Intent.ACTION_MAIN).setClass(app, MainActivity::class.java))
-                waitForText("PDFs you open appear here.")
+                waitForText("Files you open appear here.")
                 compose.onNodeWithContentDescription("Settings").performClick()
                 waitForText("App theme")
                 compose.onNodeWithText("Built with agentic AI. No guarantee.").performScrollTo().assertIsDisplayed()
@@ -623,7 +627,7 @@ class ReaderFlowTest {
     @Test fun becomesTheDefaultPdfApp() {
         assertEquals(DefaultPdfApp.NotChosen, DefaultPdfApp.of(app))
         launch(Intent(Intent.ACTION_MAIN).setClass(app, MainActivity::class.java))
-        waitForText("PDFs you open appear here.")
+        waitForText("Files you open appear here.")
         compose.onNodeWithContentDescription("Settings").performClick()
         waitForText("Make this your PDF app")
         compose.onNodeWithText("Make this your PDF app").performClick()
@@ -694,6 +698,183 @@ class ReaderFlowTest {
         val original = instrumentation.context.assets.open("guide.pdf").use { it.readBytes().size }
         val saved = String(shell("find /sdcard/Download/ -name test-guide*.pdf -size ${original}c")).trim()
         assertTrue("nothing of $original bytes", saved.isNotEmpty())
+    }
+
+    // ---- Markdown and books -------------------------------------------------------------------
+
+    private fun isShown(text: String, part: Boolean = false) =
+        compose.onAllNodesWithText(text, substring = part).fetchSemanticsNodes().isNotEmpty()
+
+    private fun waitUntilGone(text: String) = compose.waitUntil("$text gone", WAIT) { !isShown(text) }
+
+    /** The controls over a text. "Page mode" is only there while they are shown. */
+    private fun textTool(item: String) {
+        if (!isShown("Page mode")) {
+            waitForFrame()
+            // The margin beside the text, away from links.
+            val (w, h) = app.resources.displayMetrics.run { widthPixels to heightPixels }
+            tapAt(w * 0.985f, h * 0.5f)
+            waitForText("Page mode")
+        }
+        compose.onNodeWithText(item).performClick()
+    }
+
+    /** An entry of the contents, which are described as a whole for screen readers. */
+    private fun waitForEntry(title: String) =
+        compose.waitUntil("entry $title", WAIT) { compose.onAllNodesWithContentDescription(title).fetchSemanticsNodes().isNotEmpty() }
+
+    /** Goes through the whole text and says what was on the way. */
+    private fun readAll(last: String): Boolean {
+        val list = compose.onAllNodes(hasScrollToNodeAction())[0]
+        var seen = false
+        val count = runBlocking { app.database.documents().mostRecent()!!.pageCount }
+        for (i in 0 until count) {
+            list.performScrollToIndex(i)
+            seen = seen || isShown("must never appear", part = true) || isShown("Hidden settings", part = true)
+        }
+        waitForText(last, part = true)
+        return seen
+    }
+
+    @Test fun markdownIsShownAsFormattedText() {
+        open("sample.md")
+        waitForText("The Garden Notebook")
+        shoot("md-start")
+        for (sign in listOf("**", "# ", "](", "~~", "[x]", "|--")) assertTrue("no $sign", !isShown(sign, part = true))
+        compose.onNodeWithText("Jump to", substring = true).performFirstLinkClick { (it.item as? LinkAnnotation.Clickable)?.tag?.startsWith("https") == true }
+        waitForText("Open this link?")
+        shoot("md-link")
+        compose.onNodeWithText("Cancel").performClick()
+        waitUntilGone("Open this link?")
+
+        textTool("Contents")
+        waitForEntry("Long reading")
+        shoot("md-contents")
+        compose.onNodeWithContentDescription("Long reading").performClick()
+        waitForText("The garden behind the house", part = true)
+        shoot("md-jumped")
+
+        textTool("Search")
+        compose.onNode(hasSetTextAction()).performTextInput("frost")
+        waitForText("of 3", part = true)
+        shoot("md-search")
+        compose.onNodeWithContentDescription("Close").performClick()
+
+        for (mode in PageMode.entries) {
+            textTool("Page mode")
+            waitForText("Calm")
+            compose.onNodeWithText(mode.name).performClick()
+            shoot("md-controls-$mode")
+            waitUntilGone("Calm")
+            val paper = shoot("md-$mode").let { it.getPixel(it.width / 100, it.height / 2) }
+            val wanted = mapOf(
+                PageMode.Original to Color.WHITE, PageMode.Paper to 0xFFF4ECD8.toInt(),
+                PageMode.Dark to 0xFF121212.toInt(), PageMode.Calm to Color.BLACK,
+            )
+            assertEquals("paper of $mode", wanted[mode], paper)
+        }
+
+        assertTrue("scripts and settings stay hidden", !readAll("In the Alps"))
+    }
+
+    @Test fun markdownKeepsItsPlaceAndTextSize() {
+        try {
+            open("sample.md")
+            waitForText("The Garden Notebook")
+            textTool("Text size")
+            compose.onNodeWithContentDescription("Larger text").performClick()
+            compose.onNodeWithContentDescription("Larger text").performClick()
+            shoot("md-size")
+            assertTrue(runBlocking { withTimeout(WAIT) { app.settings.settings.first { it.textScale > 1.1f } } }.textScale > 1.1f)
+            waitUntilGone("Page mode")
+            compose.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Summer was work", substring = true))
+            compose.waitUntil("position saved", WAIT) { runBlocking { app.database.documents().mostRecent()!!.lastPage } > 10 }
+            Thread.sleep(1_000)
+            val at = runBlocking { app.database.documents().mostRecent()!! }.lastPage
+            launch(Intent(Intent.ACTION_MAIN).setClass(app, MainActivity::class.java))
+            waitForText("Summer was work", part = true)
+            scenario!!.recreate()
+            waitForText("Summer was work", part = true)
+            assertEquals(at, runBlocking { app.database.documents().mostRecent()!! }.lastPage)
+            shell("input keyevent KEYCODE_BACK")
+            waitForText("read", part = true)
+            shoot("md-recents")
+        } finally {
+            runBlocking { app.settings.setTextScale(1f) }
+        }
+    }
+
+    @Test fun readsABook() {
+        open("sample.epub")
+        compose.waitUntil("the book", WAIT) { runBlocking { app.database.documents().mostRecent()?.bookTitle } == "The Lamplighter" }
+        waitForCopyAndThumbnail()
+        shoot("epub-cover")
+        textTool("Contents")
+        waitForEntry("The wall")
+        shoot("epub-contents")
+        compose.onNodeWithContentDescription("The wall").performClick()
+        waitForText("The harbour at the hour of the lamps")
+        shoot("epub-picture")
+        textTool("Page mode")
+        waitForText("Calm")
+        compose.onNodeWithText("Calm").performClick()
+        waitUntilGone("Calm")
+        shoot("epub-calm")
+        assertTrue("scripts and hidden text stay out", !readAll("Forty-one, not counting"))
+        shell("input keyevent KEYCODE_BACK")
+        waitForText("The Lamplighter")
+        shoot("epub-recents")
+    }
+
+    // ---- Identity -----------------------------------------------------------------------------
+
+    /** Two files of the same name, size, start and end, that differ only in the middle. */
+    private fun twins(): List<Uri> = listOf("One", "Two").map { word ->
+        val folder = File(app.filesDir, "documents/test-$word").apply { mkdirs() }
+        val file = File(folder, "twin.md")
+        val filler = "The same line in both files.\n\n".repeat(4_000)
+        file.writeText("# Twin\n\n$filler$word\n\n$filler")
+        FileProvider.getUriForFile(app, "${app.packageName}.files", file)
+    }
+
+    private fun oldIdentity(uri: Uri): String {
+        val all = app.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+        return Fingerprint.old(all.size.toLong()) { at, length -> all.copyOfRange(at.toInt(), at.toInt() + length) }
+    }
+
+    @Test fun filesThatDifferOnlyInTheMiddleStayApart(): Unit = runBlocking {
+        val dao = app.database.documents()
+        val (one, two) = twins()
+        assertEquals("what earlier versions could not tell apart", oldIdentity(one), oldIdentity(two))
+        val opened = listOf(one, two).map { (app.opener.open(it) as DocumentOpener.Result.Opened).fingerprint }
+        assertEquals(2, opened.toSet().size)
+        compose.waitUntil("both copies", WAIT) { runBlocking { opened.all { dao.get(it)?.cachedPath != null } } }
+        for ((fingerprint, word) in opened zip listOf("One", "Two")) {
+            assertTrue(File(dao.get(fingerprint)!!.cachedPath!!).readText().contains("\n\n$word\n\n"))
+        }
+    }
+
+    @Test fun positionsOfEarlierVersionsAreKeptForTheRightFile(): Unit = runBlocking {
+        val dao = app.database.documents()
+        val (one, two) = twins()
+        val old = oldIdentity(one)
+        val copy = File(app.filesDir, "documents/$old.pdf")
+        app.contentResolver.openInputStream(one)!!.use { from -> copy.outputStream().use { from.copyTo(it) } }
+        dao.upsert(
+            DocumentEntity(
+                old, "twin.md", Uri.fromFile(copy).toString(), copy.length(), lastPage = 7, cachedPath = copy.path,
+                lastOpenedAt = 1, kind = "Markdown",
+            )
+        )
+        val other = (app.opener.open(two) as DocumentOpener.Result.Opened).fingerprint
+        assertEquals("another file does not get the position", 0, dao.get(other)!!.lastPage)
+        assertTrue("the old entry is still there", dao.get(old) != null)
+        val renewed = app.opener.renew(old)
+        assertEquals(7, dao.get(renewed)!!.lastPage)
+        assertEquals(null, dao.get(old))
+        assertTrue(File(dao.get(renewed)!!.cachedPath!!).exists())
+        assertEquals(renewed, (app.opener.open(one) as DocumentOpener.Result.Opened).fingerprint)
+        assertEquals(7, dao.get(renewed)!!.lastPage)
     }
 
     // ---- Page looks ---------------------------------------------------------------------------

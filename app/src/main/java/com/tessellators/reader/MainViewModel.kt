@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tessellators.reader.data.DocumentDao
 import com.tessellators.reader.doc.DocumentOpener
+import com.tessellators.reader.doc.Fingerprint
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -71,11 +72,18 @@ class MainViewModel(
     /** Started from the home screen: straight back to the page the user left. */
     fun openLast() = opening { last() }
 
-    private suspend fun last() = dao.mostRecent()?.let { Screen.Reader(it.fingerprint) } ?: Screen.Recents
+    private suspend fun last() = dao.mostRecent()?.let { Screen.Reader(opener.renew(it.fingerprint)) } ?: Screen.Recents
 
     fun openKnown(fingerprint: String) {
-        viewModelScope.launch { dao.touch(fingerprint, System.currentTimeMillis()) }
-        go(Screen.Reader(fingerprint))
+        if (!Fingerprint.isOld(fingerprint)) {
+            viewModelScope.launch { dao.touch(fingerprint, System.currentTimeMillis()) }
+            return go(Screen.Reader(fingerprint))
+        }
+        opening {
+            val renewed = opener.renew(fingerprint)
+            dao.touch(renewed, System.currentTimeMillis())
+            Screen.Reader(renewed)
+        }
     }
 
     fun showRecents() {

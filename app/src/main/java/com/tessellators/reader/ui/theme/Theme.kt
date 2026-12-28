@@ -121,7 +121,7 @@ private fun inter(weight: Int) = Font(
 )
 
 /** As in Player. Scripts it does not cover fall back to the system font. */
-private val Inter = FontFamily(inter(400), inter(500), inter(600), inter(700))
+internal val Inter = FontFamily(inter(400), inter(500), inter(600), inter(700))
 
 /** The Material type scale in Inter, nothing below 14 sp. */
 private val AppTypography: Typography = Typography().run {

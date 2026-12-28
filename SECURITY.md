@@ -5,7 +5,7 @@
 Please do not open a public issue for a security problem. Open the [Security tab](https://github.com/tessellators/tessellators-reader/security) of this repository and choose **Report a vulnerability**. The report stays private. Include:
 
 - what you found and where (file, function, version or commit),
-- how to reproduce it, if possible with a PDF that contains no personal data,
+- how to reproduce it, if possible with a file that contains no personal data,
 - what an attacker could do with it.
 
 This is a volunteer project. There is no guaranteed response time.

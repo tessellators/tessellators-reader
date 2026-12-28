@@ -12,6 +12,7 @@ import android.os.Message
 import android.os.Messenger
 import android.os.ParcelFileDescriptor
 import android.os.RemoteException
+import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -56,8 +57,9 @@ class OutlineLoader(private val context: Context) {
             }
         }
         return try {
-            val bound = context.bindService(
-                Intent(context, OutlineService::class.java), connection, Context.BIND_AUTO_CREATE,
+            val bound = context.bindIsolatedService(
+                Intent(context, OutlineService::class.java), Context.BIND_AUTO_CREATE,
+                "o" + UUID.randomUUID().toString().replace("-", ""), context.mainExecutor, connection,
             )
             if (bound) withTimeoutOrNull(TIMEOUT_MS) { result.await() }.orEmpty() else emptyList()
         } finally {

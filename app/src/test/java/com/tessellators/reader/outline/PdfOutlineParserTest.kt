@@ -187,4 +187,29 @@ class PdfOutlineParserTest {
             }
         }
     }
+
+    @Test fun endlessOutlineEnds() {
+        // Every entry leads back to the first one, next to it and below it.
+        val looped = objects + mapOf(
+            8 to "<< /Title (One) /Dest [3 0 R /Fit] /First 9 0 R /Next 10 0 R >>",
+            9 to "<< /Title (Two) /Dest [3 0 R /Fit] /First 8 0 R /Next 9 0 R >>",
+            10 to "<< /Title (Three) /Dest [3 0 R /Fit] /First 7 0 R /Next 8 0 R >>",
+        )
+        assertEquals(listOf("One", "Two", "Three"), parse(classic(looped)).map { it.title })
+    }
+
+    @Test fun stopsWhenTheTimeIsUp() {
+        // Many pages share one long list of annotations, each of which has to be looked at.
+        val pages = (0 until 3_000).joinToString(" ") { "${it + 4} 0 R" }
+        val shared = mapOf(
+            1 to "<< /Type /Catalog /Pages 2 0 R >>",
+            2 to "<< /Type /Pages /Kids [$pages] /Count 3000 /MediaBox [0 0 100 100] >>",
+            3 to "[" + "<< /Subtype /Text >> ".repeat(20_000) + "]",
+        ) + (0 until 3_000).associate { it + 4 to "<< /Type /Page /Parent 2 0 R /Annots 3 0 R >>" }
+        val bytes = classic(shared)
+        val start = System.nanoTime()
+        PdfOutlineParser(ArraySource(bytes), limitMs = 300).run { parse(); links(); images() }
+        val took = (System.nanoTime() - start) / 1_000_000
+        assertTrue("took $took ms", took < 3_000)
+    }
 }

@@ -4,6 +4,26 @@ Changes that users notice. The format follows [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+## [0.8.0-beta] - 2026-12-28
+
+### Added
+
+- Reads Markdown files (`.md`) as formatted text, with lists, tables, code, quotes, notes and footnotes.
+- Reads EPUB books, with their pictures, contents and notes. Copy-protected books can't be opened.
+- Both have the four page modes, search, contents, sharing and a text size, and open again where you stopped.
+- Nothing in a file can run a script or load anything from the internet. Links ask first, as in PDFs.
+
+### Changed
+
+- Recents shows Markdown files and books next to PDFs, books with their cover and title.
+- When space for private copies runs out, files that you never read make room first.
+
+### Security
+
+- A document is recognised by its whole content.
+- Reading the contents of a PDF has a time limit, and its process ends with the document.
+- File names are shown without invisible characters that could hide their real ending.
+
 ## [0.7.1-beta] - 2026-12-27
 
 ### Fixed

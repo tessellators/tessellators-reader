@@ -288,7 +288,7 @@ class ReaderPdfView(
                 // The second tap of a double tap must not overwrite where the first one started.
                 positionAtDown = position
                 selectionAtDown = currentSelection != null
-                dimCandidate = dimGesture && !selectionAtDown && event.x < width * DIM_ZONE
+                dimCandidate = dimGesture && !selectionAtDown && event.x < width * Dimmer.ZONE
                 if (ready) target = null
             }
             MotionEvent.ACTION_POINTER_DOWN -> if (!dimming) dimCandidate = false
@@ -313,7 +313,7 @@ class ReaderPdfView(
         if (dimming) {
             when (event.actionMasked) {
                 MotionEvent.ACTION_MOVE -> {
-                    listener.onDim((lastY - event.y) / (height * DIM_TRAVEL))
+                    listener.onDim((lastY - event.y) / (height * Dimmer.TRAVEL))
                     lastY = event.y
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -330,9 +330,6 @@ class ReaderPdfView(
 
     private companion object {
         const val PAGE_GAP = 8
-        const val DIM_ZONE = 0.15f
-        /** Share of the screen height that covers the whole range. */
-        const val DIM_TRAVEL = 0.75f
         const val READY_TIMEOUT_MS = 6_000L
     }
 }

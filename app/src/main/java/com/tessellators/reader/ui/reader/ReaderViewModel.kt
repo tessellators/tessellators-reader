@@ -1,9 +1,11 @@
 package com.tessellators.reader.ui.reader
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.RectF
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.util.LruCache
 import androidx.core.net.toUri
 import androidx.core.util.forEach
 import androidx.lifecycle.ViewModel
@@ -12,12 +14,17 @@ import androidx.pdf.PdfDocument
 import androidx.pdf.PdfPasswordException
 import com.tessellators.reader.ReaderApp
 import com.tessellators.reader.data.DocumentEntity
+import com.tessellators.reader.data.DocumentKind
 import com.tessellators.reader.doc.pageImageIntent
 import com.tessellators.reader.doc.renderPage
 import com.tessellators.reader.doc.shareIntent
 import com.tessellators.reader.outline.OutlineItem
 import com.tessellators.reader.outline.PageImage
 import com.tessellators.reader.outline.PageLink
+import com.tessellators.reader.text.ProtectedBookException
+import com.tessellators.reader.text.TextDocument
+import com.tessellators.reader.text.TextSession
+import com.tessellators.reader.ui.text.findIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,12 +44,19 @@ sealed interface ReaderState {
         /** Opened with a password. Such files get no thumbnail and cannot be printed. */
         val protected: Boolean,
     ) : ReaderState
+    /** A Markdown file or a book. */
+    data class Text(val document: TextDocument, val title: String, val kind: DocumentKind) : ReaderState
+    /** A book that only the programs of its shop can open. */
+    data object CopyProtected : ReaderState
     /** [attempt] makes every wrong password a new state, even when Loading in between is never drawn. */
     data class PasswordRequired(val attempt: Int) : ReaderState
     data object Failed : ReaderState
 }
 
-data class Match(val page: Int, val areas: List<RectF>)
+/** In a PDF, [areas] of a page. In a text, [length] characters from [start] in text number [part] of a block. */
+data class Match(
+    val page: Int, val areas: List<RectF> = emptyList(), val part: Int = 0, val start: Int = 0, val length: Int = 0,
+)
 
 data class SearchState(
     val query: String = "",
@@ -168,6 +182,7 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
                     _state.value = ReaderState.Failed
                     return@launch
                 }
+                if (entity.type != DocumentKind.Pdf) return@launch loadText(entity)
                 val document = app.pdfLoader.openDocument(entity.uri.toUri(), password)
                 opened = document
                 if (document.pageCount <= 0) {
@@ -180,7 +195,7 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
                 saved = position
                 _pageMode.value = PageMode.of(entity.pageMode)
                 _state.value = ReaderState.Ready(
-                    document, entity.displayName.removeSuffix(".pdf"), width, protected = password != null,
+                    document, entity.title, width, protected = password != null,
                 )
                 if (entity.pageCount != document.pageCount) dao.setPageCount(fingerprint, document.pageCount)
             } catch (e: CancellationException) {
@@ -199,6 +214,48 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
         }
     }
 
+    // ---- Markdown and books -------------------------------------------------------------------
+
+    private var session: TextSession? = null
+
+    /** Pictures that were on screen lately, so that scrolling back does not decode them again. */
+    private val pictures = object : LruCache<String, Bitmap>(PICTURE_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+    }
+
+    private suspend fun loadText(entity: DocumentEntity) {
+        // Read fresh each time: a private copy may have replaced the original address since opening.
+        val own = TextSession(app) { dao.get(entity.fingerprint)?.let { openFile(it.uri.toUri()) } }
+        session = own
+        try {
+            val document = own.document(entity.type)
+            position = ReadingPosition(entity.lastPage.coerceIn(0, maxOf(0, document.blocks.size - 1)), entity.pageX, entity.pageY)
+            saved = position
+            _pageMode.value = PageMode.of(entity.pageMode)
+            _outline.value = document.outline
+            _state.value = ReaderState.Text(document, entity.copy(bookTitle = document.title).title, entity.type)
+            if (entity.bookTitle != document.title) dao.setBookTitle(entity.fingerprint, document.title)
+            if (entity.pageCount != document.blocks.size) dao.setPageCount(entity.fingerprint, document.blocks.size)
+            document.cover?.let { cover -> optional { app.thumbnails.ensure(entity.fingerprint) { own.picture(cover, it) } } }
+        } catch (_: ProtectedBookException) {
+            closeSession()
+            _state.value = ReaderState.CopyProtected
+        }
+    }
+
+    fun knownPicture(name: String): Bitmap? = pictures.get(name)
+
+    suspend fun picture(name: String, width: Int): Bitmap? {
+        pictures.get(name)?.let { return it }
+        return session?.picture(name, width)?.also { pictures.put(name, it) }
+    }
+
+    private fun closeSession() {
+        session?.close()
+        session = null
+        pictures.evictAll()
+    }
+
     private suspend fun afterOpening(fingerprint: String, document: PdfDocument) {
         optional {
             val file = withContext(Dispatchers.IO) { openFile(document.uri) }
@@ -210,7 +267,7 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
                 ).groupBy { it.page }
             }
         }
-        optional { app.thumbnails.ensure(fingerprint, document) }
+        optional { app.thumbnails.ensure(fingerprint) { document.renderPage(0, it) } }
     }
 
     /** Extras must never take the reader down with them. */
@@ -242,7 +299,7 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
         saveJob?.cancel()
         val fp = fingerprint ?: return
         val p = position
-        if (_state.value !is ReaderState.Ready || p == saved) return
+        if (p == saved || (_state.value !is ReaderState.Ready && _state.value !is ReaderState.Text)) return
         saved = p
         app.scope.launch { dao.setPosition(fp, p.page, p.x, p.y, p.zoom) }
     }
@@ -305,11 +362,12 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
     /** Searches from the current page onwards, then wraps, so the nearest match appears first. */
     fun search(query: String) {
         searchJob?.cancel()
-        val document = (_state.value as? ReaderState.Ready)?.document ?: return
         if (query.isBlank()) {
             _search.value = SearchState(query)
             return
         }
+        (_state.value as? ReaderState.Text)?.let { return searchText(it.document, query) }
+        val document = (_state.value as? ReaderState.Ready)?.document ?: return
         _search.value = SearchState(query, running = true)
         val from = position.page
         searchJob = viewModelScope.launch {
@@ -351,6 +409,17 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
         }
     }
 
+    private fun searchText(document: TextDocument, query: String) {
+        _search.value = SearchState(query, running = true)
+        val from = position.page
+        searchJob = viewModelScope.launch {
+            delay(SEARCH_DELAY_MS)
+            val matches = withContext(Dispatchers.Default) { findIn(document.blocks, query, MAX_MATCHES) }
+            val current = if (matches.isEmpty()) -1 else matches.indexOfFirst { it.page >= from }.coerceAtLeast(0)
+            _search.value = SearchState(query, matches, current)
+        }
+    }
+
     fun stepMatch(forward: Boolean) {
         val s = _search.value ?: return
         if (s.matches.isEmpty()) return
@@ -365,6 +434,7 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
         loadJob?.cancel()
         closeSearch()
         (_state.value as? ReaderState.Ready)?.document?.close()
+        closeSession()
         _state.value = ReaderState.Loading
         _outline.value = emptyList()
         links = emptyMap()
@@ -386,6 +456,7 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
         const val SEARCH_DELAY_MS = 250L
         const val CHUNK = 12
         const val LOOK_WIDTH = 240
+        const val PICTURE_CACHE_BYTES = 64 * 1024 * 1024
         const val MAX_MATCHES = 5_000
     }
 }
