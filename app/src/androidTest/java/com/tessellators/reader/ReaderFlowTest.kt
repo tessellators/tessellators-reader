@@ -719,6 +719,10 @@ class ReaderFlowTest {
         compose.onNodeWithText(item).performClick()
     }
 
+    /** An entry of the contents, which are described as a whole for screen readers. */
+    private fun waitForEntry(title: String) =
+        compose.waitUntil("entry $title", WAIT) { compose.onAllNodesWithContentDescription(title).fetchSemanticsNodes().isNotEmpty() }
+
     /** Goes through the whole text and says what was on the way. */
     private fun readAll(last: String): Boolean {
         val list = compose.onAllNodes(hasScrollToNodeAction())[0]
@@ -744,9 +748,9 @@ class ReaderFlowTest {
         waitUntilGone("Open this link?")
 
         textTool("Contents")
-        waitForText("Long reading")
+        waitForEntry("Long reading")
         shoot("md-contents")
-        compose.onNodeWithText("Long reading").performClick()
+        compose.onNodeWithContentDescription("Long reading").performClick()
         waitForText("The garden behind the house", part = true)
         shoot("md-jumped")
 
@@ -806,9 +810,9 @@ class ReaderFlowTest {
         waitForCopyAndThumbnail()
         shoot("epub-cover")
         textTool("Contents")
-        waitForText("The wall")
+        waitForEntry("The wall")
         shoot("epub-contents")
-        compose.onNodeWithText("The wall").performClick()
+        compose.onNodeWithContentDescription("The wall").performClick()
         waitForText("The harbour at the hour of the lamps")
         shoot("epub-picture")
         textTool("Page mode")
