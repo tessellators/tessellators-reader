@@ -92,6 +92,7 @@ import com.tessellators.reader.R
 import com.tessellators.reader.ReaderApp
 import com.tessellators.reader.doc.print
 import com.tessellators.reader.settings.Settings
+import com.tessellators.reader.ui.text.TextScreen
 import com.tessellators.reader.ui.theme.ReaderTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -113,6 +114,10 @@ fun ReaderScreen(
         ReaderState.Loading -> OpeningScreen()
         ReaderState.Failed -> OpenFailedScreen(onBack = onExit)
         is ReaderState.PasswordRequired -> PasswordScreen(s.attempt, viewModel::unlock, onExit)
+        ReaderState.CopyProtected -> CalmMessage(stringResource(R.string.protected_title), stringResource(R.string.protected_body)) {
+            BackToRecents(onExit)
+        }
+        is ReaderState.Text -> TextScreen(s, viewModel, settings, darkTheme, onSettings, onExit)
         is ReaderState.Ready -> Reader(s, viewModel, settings, darkTheme, onSettings, onExit)
     }
 }
@@ -172,26 +177,9 @@ private fun Reader(
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val perRow = if (settings.twoPages && landscape && document.pageCount > 1) 2 else 1
 
-    // ---- Dimming ------------------------------------------------------------------------------
-
-    var level by remember { mutableStateOf<Float?>(null) }
-    var dimming by remember { mutableStateOf(false) }
-    var indicator by remember { mutableStateOf(false) }
-    var shownLevel by remember { mutableFloatStateOf(1f) }
-    val storedLevel = settings.dimLevels[mode]
-    LaunchedEffect(mode, storedLevel) {
-        if (!dimming) {
-            level = storedLevel
-            activity.setReaderBrightness(storedLevel)
-        }
-    }
-    DisposableEffect(activity) { onDispose { activity.setReaderBrightness(null) } }
-    LaunchedEffect(dimming) {
-        if (dimming) indicator = true else { delay(INDICATOR_MS); indicator = false }
-    }
-
     // ---- Window -------------------------------------------------------------------------------
 
+    val dimmer = rememberDimmer(activity, app, settings, mode)
     ReaderSystemBars(
         activity,
         hidden = mode == PageMode.Calm || (!chromeVisible && search == null),
@@ -331,7 +319,6 @@ private fun Reader(
 
     // ---- Page ---------------------------------------------------------------------------------
 
-    val currentMode by rememberUpdatedState(mode)
     val listener = remember(document) {
         object : ReaderPdfView.Listener {
             override fun onMoved(position: ReadingPosition) {
@@ -369,22 +356,9 @@ private fun Reader(
                 }
             }
 
-            override fun onDimStart() {
-                dimming = true
-                shownLevel = level ?: activity.systemDimLevel()
-            }
-
-            override fun onDim(delta: Float) {
-                shownLevel = (shownLevel + delta).coerceIn(0f, 1f)
-                level = shownLevel
-                activity.setReaderBrightness(shownLevel)
-            }
-
-            override fun onDimEnd() {
-                dimming = false
-                val (saveMode, saveLevel) = currentMode to shownLevel
-                app.scope.launch { app.settings.setDimLevel(saveMode, saveLevel) }
-            }
+            override fun onDimStart() = dimmer.start()
+            override fun onDim(delta: Float) = dimmer.by(delta)
+            override fun onDimEnd() = dimmer.end()
         }
     }
 
@@ -471,7 +445,7 @@ private fun Reader(
             }
 
             ReturnButton(
-                page = returnTo?.page?.takeIf { showReturn || chromeVisible },
+                text = returnTo?.takeIf { showReturn || chromeVisible }?.let { stringResource(R.string.back_to_page, it.page + 1) },
                 modifier = Modifier
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
                     .padding(bottom = if (chromeVisible) aboveCard else 24.dp),
@@ -480,7 +454,7 @@ private fun Reader(
                 vm.clearReturn()
             }
             Pill(scrubbing?.let { "${it + 1}" })
-            DimIndicator(indicator) { shownLevel }
+            DimIndicator(dimmer.indicator) { dimmer.shownLevel }
             SnackbarHost(
                 snackbar,
                 Modifier
@@ -488,7 +462,7 @@ private fun Reader(
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(bottom = if (chromeVisible) aboveCard else 24.dp),
             )
-            Spacer(Modifier.fillMaxSize().dimOverlay { level })
+            Spacer(Modifier.fillMaxSize().dimOverlay { dimmer.level })
         }
 
         when (sheet) {
@@ -497,27 +471,13 @@ private fun Reader(
             Sheet.GoTo -> GoToPageDialog(document.pageCount, onOpen = { sheet = null; jump(it) }, onDismiss = { sheet = null })
             null -> Unit
         }
-        link?.let { uri ->
-            LinkDialog(
-                address = uri.toString(),
-                host = uri.host,
-                onOpen = {
-                    link = null
-                    when {
-                        uri.scheme?.lowercase() !in SAFE_SCHEMES -> say(linkBlocked)
-                        !activity.open(uri) -> say(linkNoApp)
-                    }
-                },
-                onDismiss = { link = null },
-            )
-        }
+        link?.let { uri -> LinkQuestion(uri, activity, { say(linkBlocked) }, { say(linkNoApp) }) { link = null } }
     }
     BackHandler(enabled = search != null) { vm.closeSearch() }
 }
 
 private const val CHROME_MS = 4_000
 private const val RETURN_MS = 8_000L
-private const val INDICATOR_MS = 800L
 
 /** Above this, the page is wider than the screen. */
 private const val ZOOMED = 1.01f
@@ -525,30 +485,6 @@ private const val ZOOMED = 1.01f
 /** Multiplied onto the paper; page modes invert the page but keep the hue. */
 private const val MATCH = 0xFFFFDC9A.toInt()
 private const val MATCH_CURRENT = 0xFFF0A030.toInt()
-
-private val SAFE_SCHEMES = setOf("http", "https", "mailto", "tel")
-
-private fun Activity.open(uri: Uri): Boolean = try {
-    startActivity(Intent(Intent.ACTION_VIEW, uri))
-    true
-} catch (_: ActivityNotFoundException) {
-    false
-} catch (_: SecurityException) {
-    false
-}
-
-/** With TalkBack on, controls stay visible: finding them must not depend on a timed tap. */
-@Composable
-private fun rememberTouchExploration(activity: Activity): Boolean {
-    val manager = remember { activity.getSystemService(AccessibilityManager::class.java) }
-    var on by remember { mutableStateOf(manager.isTouchExplorationEnabled) }
-    DisposableEffect(manager) {
-        val listener = AccessibilityManager.TouchExplorationStateChangeListener { on = it }
-        manager.addTouchExplorationStateChangeListener(listener)
-        onDispose { manager.removeTouchExplorationStateChangeListener(listener) }
-    }
-    return on
-}
 
 /** Appears only when waiting takes noticeable time, so quick openings do not flash. */
 @Composable
@@ -570,7 +506,10 @@ fun OpeningScreen() {
 fun OpenFailedScreen(onBack: () -> Unit) = CalmMessage(
     title = stringResource(R.string.error_title),
     body = stringResource(R.string.error_body),
-) {
+) { BackToRecents(onBack) }
+
+@Composable
+private fun BackToRecents(onBack: () -> Unit) {
     OutlinedButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) {
         Text(stringResource(R.string.error_back))
     }

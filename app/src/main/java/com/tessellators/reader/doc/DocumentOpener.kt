@@ -9,9 +9,11 @@ import android.provider.OpenableColumns
 import androidx.core.net.toUri
 import com.tessellators.reader.data.DocumentDao
 import com.tessellators.reader.data.DocumentEntity
+import com.tessellators.reader.data.DocumentKind
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.nio.ByteBuffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -55,19 +57,26 @@ class DocumentOpener(
             val persisted = persistPermission(uri)
             val name = displayName(uri)
             val pfd = context.contentResolver.openFileDescriptor(uri, "r") ?: throw IOException("No file")
+            val type = context.contentResolver.getType(uri)
             val size = pfd.statSize
             if (size < 0) {
                 // A pipe can be read only once, so it has to be copied before anything else.
-                openStream(pfd, name)
+                openStream(pfd, name, type)
             } else {
-                val fingerprint = pfd.use { fingerprint(it, size) }
+                val (kind, fingerprint) = pfd.use {
+                    val kind = DocumentKind.detect(startOf(it), name, type) ?: return@withContext Result.Failed
+                    kind to fingerprint(it)
+                }
+                adoptOldEntry(fingerprint) {
+                    context.contentResolver.openFileDescriptor(uri, "r")?.use { oldFingerprint(it, size) }
+                }
                 val cached = entryLock.withLock {
                     val known = dao.get(fingerprint)
                     val file = known?.cachedPath?.let(::File)?.takeIf { it.length() == size }
-                    save(known, fingerprint, name, file?.toUri() ?: uri, size, file)
+                    save(known, fingerprint, name, kind, file?.toUri() ?: uri, size, file)
                     file
                 }
-                if (!persisted && cached == null) appScope.launch(Dispatchers.IO) { keepCopy(fingerprint, uri, size) }
+                if (!persisted && cached == null) appScope.launch(Dispatchers.IO) { keepCopy(fingerprint, kind, uri, size) }
                 Result.Opened(fingerprint)
             }
         } catch (e: CancellationException) {
@@ -80,16 +89,21 @@ class DocumentOpener(
         }
     }
 
-    private suspend fun openStream(pfd: ParcelFileDescriptor, name: String): Result = copyLock.withLock {
+    private suspend fun openStream(pfd: ParcelFileDescriptor, name: String, type: String?): Result = copyLock.withLock {
         val temp = newTemp()
         try {
             ParcelFileDescriptor.AutoCloseInputStream(pfd).use { copy(it, temp) }
             val size = temp.length()
-            val fingerprint = ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY)
-                .use { fingerprint(it, size) }
+            val (kind, fingerprint) = ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY).use {
+                DocumentKind.detect(startOf(it), name, type) to fingerprint(it)
+            }
+            if (kind == null) return@withLock Result.Failed
+            adoptOldEntry(fingerprint) {
+                ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY).use { oldFingerprint(it, size) }
+            }
             entryLock.withLock {
-                val file = adopt(temp, fingerprint, size)
-                save(dao.get(fingerprint), fingerprint, name, file.toUri(), size, file)
+                val file = adopt(temp, fingerprint, kind, size)
+                save(dao.get(fingerprint), fingerprint, name, kind, file.toUri(), size, file)
             }
             Result.Opened(fingerprint)
         } finally {
@@ -97,15 +111,16 @@ class DocumentOpener(
         }
     }
 
-    private suspend fun keepCopy(fingerprint: String, uri: Uri, size: Long) = copyLock.withLock {
+    private suspend fun keepCopy(fingerprint: String, kind: DocumentKind, uri: Uri, size: Long) = copyLock.withLock {
         if (size > CachePolicy.CAP_BYTES) return@withLock
         val temp = newTemp()
         try {
             context.contentResolver.openInputStream(uri)?.use { copy(it, temp) }
-            // Skip a file that changed while it was copied, or an entry removed in the meantime.
+            // Skip a file that is not the same any more, or an entry removed in the meantime.
+            val same = temp.length() == size && fingerprint(temp) == fingerprint
             entryLock.withLock {
-                if (temp.length() == size && dao.isListed(fingerprint)) {
-                    val file = adopt(temp, fingerprint, size)
+                if (same && dao.isListed(fingerprint)) {
+                    val file = adopt(temp, fingerprint, kind, size)
                     dao.setCachedCopy(fingerprint, file.toUri().toString(), file.path)
                 }
             }
@@ -125,7 +140,7 @@ class DocumentOpener(
         return File.createTempFile("copy", ".tmp", dir)
     }
 
-    private fun copy(input: java.io.InputStream, to: File) {
+    private fun copy(input: InputStream, to: File) {
         to.outputStream().use { out ->
             val buffer = ByteArray(256 * 1024)
             var total = 0L
@@ -139,27 +154,32 @@ class DocumentOpener(
         }
     }
 
-    private suspend fun adopt(temp: File, fingerprint: String, size: Long): File {
+    private suspend fun adopt(temp: File, fingerprint: String, kind: DocumentKind, size: Long): File {
         val others = dao.cached().filter { it.fingerprint != fingerprint && !it.pinned }
         val evict = CachePolicy.toEvict(
-            others.map { CachePolicy.Entry(it.fingerprint, it.sizeBytes, it.lastOpenedAt) }, size,
+            others.map { CachePolicy.Entry(it.fingerprint, it.sizeBytes, it.lastOpenedAt, started = it.started) }, size,
         )
         for (e in evict) {
-            File(dir, "${e.fingerprint}.pdf").delete()
+            deleteCopy(e.fingerprint)
             dao.forgetCachedCopy(e.fingerprint)
         }
-        val file = File(dir, "$fingerprint.pdf")
+        val file = copyOf(fingerprint, kind)
         if (!temp.renameTo(file)) throw IOException("Cannot store the copy")
         return file
     }
 
+    private fun copyOf(fingerprint: String, kind: DocumentKind) = File(dir, "$fingerprint.${kind.extensions[0]}")
+
+    private fun deleteCopy(fingerprint: String) = DocumentKind.entries.forEach { copyOf(fingerprint, it).delete() }
+
     private suspend fun save(
-        known: DocumentEntity?, fingerprint: String, name: String, uri: Uri, size: Long, cached: File?,
+        known: DocumentEntity?, fingerprint: String, name: String, kind: DocumentKind, uri: Uri, size: Long, cached: File?,
     ) {
         val base = known ?: DocumentEntity(fingerprint, name, uri.toString(), size, lastOpenedAt = 0)
         dao.upsert(
             base.copy(
                 displayName = name,
+                kind = kind.name,
                 uri = uri.toString(),
                 sizeBytes = size,
                 cachedPath = cached?.path,
@@ -169,13 +189,13 @@ class DocumentOpener(
         )
     }
 
-    /** Deletes what is stored about a PDF removed from Recents, except its position. Does nothing after an undo. */
+    /** Deletes what is stored about a document removed from Recents, except its position. Does nothing after an undo. */
     suspend fun forgetRemoved(fingerprint: String) = withContext(Dispatchers.IO) {
         copyLock.withLock {
             entryLock.withLock {
                 if (dao.isListed(fingerprint)) return@withLock
                 dao.forgetCachedCopy(fingerprint)
-                File(dir, "$fingerprint.pdf").delete()
+                deleteCopy(fingerprint)
                 thumbnails.delete(fingerprint)
             }
         }
@@ -212,9 +232,67 @@ class DocumentOpener(
         context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
     }
 
-    private fun fingerprint(pfd: ParcelFileDescriptor, size: Long): String {
+    /** Files of versions before 0.8.0 get their new identity when they are opened again. Returns the one to use. */
+    suspend fun renew(fingerprint: String): String = withContext(Dispatchers.IO) {
+        if (!Fingerprint.isOld(fingerprint)) return@withContext fingerprint
+        try {
+            entryLock.withLock {
+                val old = dao.get(fingerprint) ?: return@withLock fingerprint
+                val renewed = context.contentResolver.openInputStream(old.uri.toUri())?.use(Fingerprint::of)
+                    ?: return@withLock fingerprint
+                // Of two entries for one file, the one that was opened last has the better position.
+                val other = dao.get(renewed)
+                if (other == null || other.lastOpenedAt < old.lastOpenedAt) {
+                    val copy = old.cachedPath?.let(::File)?.let { from ->
+                        copyOf(renewed, old.type).also { if (!from.renameTo(it)) throw IOException("Cannot rename the copy") }
+                    }
+                    dao.upsert(old.copy(fingerprint = renewed, uri = copy?.toUri()?.toString() ?: old.uri, cachedPath = copy?.path))
+                    thumbnails.rename(fingerprint, renewed)
+                }
+                forget(fingerprint)
+                renewed
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            fingerprint // cannot be read now, which the reader will say
+        }
+    }
+
+    /** Takes over the reading position that an earlier version stored for this file. */
+    private suspend fun adoptOldEntry(fingerprint: String, oldName: () -> String?) = entryLock.withLock {
+        if (dao.get(fingerprint) != null) return@withLock
+        val name = oldName() ?: return@withLock
+        val old = dao.get(name) ?: return@withLock
+        // The old identity can belong to another file. A private copy shows whether it does.
+        val copy = old.cachedPath?.let(::File)?.takeIf { it.exists() }
+        if (copy != null && fingerprint(copy) != fingerprint) return@withLock
+        dao.upsert(old.copy(fingerprint = fingerprint, cachedPath = null))
+        thumbnails.rename(name, fingerprint)
+        forget(name)
+    }
+
+    private suspend fun forget(fingerprint: String) {
+        dao.delete(fingerprint)
+        deleteCopy(fingerprint)
+        thumbnails.delete(fingerprint)
+    }
+
+    private fun fingerprint(file: File): String = file.inputStream().use(Fingerprint::of)
+
+    private fun fingerprint(pfd: ParcelFileDescriptor): String {
         val channel = FileInputStream(pfd.fileDescriptor).channel
-        return Fingerprint.compute(size) { offset, length ->
+        var at = 0L
+        return Fingerprint.of(object : InputStream() {
+            override fun read(): Int = throw UnsupportedOperationException()
+            override fun read(into: ByteArray, offset: Int, length: Int): Int =
+                channel.read(ByteBuffer.wrap(into, offset, length), at).also { if (it > 0) at += it }
+        })
+    }
+
+    private fun oldFingerprint(pfd: ParcelFileDescriptor, size: Long): String {
+        val channel = FileInputStream(pfd.fileDescriptor).channel
+        return Fingerprint.old(size) { offset, length ->
             val buf = ByteBuffer.allocate(length)
             var pos = offset
             while (buf.hasRemaining()) {
@@ -224,6 +302,14 @@ class DocumentOpener(
             }
             buf.array().copyOf(buf.position())
         }
+    }
+
+    /** Enough to tell the format. */
+    private fun startOf(pfd: ParcelFileDescriptor): ByteArray {
+        val buf = ByteBuffer.allocate(1024)
+        val channel = FileInputStream(pfd.fileDescriptor).channel
+        while (buf.hasRemaining()) if (channel.read(buf, buf.position().toLong()) < 0) break
+        return buf.array().copyOf(buf.position())
     }
 
     private fun displayName(uri: Uri): String {
@@ -236,8 +322,8 @@ class DocumentOpener(
         }
         return (name?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment.orEmpty())
             .substringAfterLast('/')
-            .filterNot { it.isISOControl() }
+            .let(::cleanName)
             .take(200)
-            .ifBlank { "Untitled.pdf" }
+            .ifBlank { "Untitled" }
     }
 }

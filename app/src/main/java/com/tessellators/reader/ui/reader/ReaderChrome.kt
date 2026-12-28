@@ -50,7 +50,6 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,6 +64,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
@@ -74,9 +74,11 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tessellators.reader.R
+import com.tessellators.reader.ui.text.percent
 import kotlin.math.roundToInt
 
 private const val FADE_MS = 180
@@ -264,6 +266,33 @@ fun Scrubber(
     }
 }
 
+/** Slider and "42 %", for texts without pages. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ProgressScrubber(progress: Float, onScrub: (Float) -> Unit, onScrubEnd: () -> Unit) {
+    val label = stringResource(R.string.position_slider)
+    val state = stringResource(R.string.share_of_text, percent(progress))
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp).heightIn(min = 64.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val slider = remember { SliderState(progress, trackRange = 0f..1f) }
+        LaunchedEffect(slider, progress) { slider.value = progress }
+        Slider(
+            state = slider,
+            onValueChange = { slider.value = it; onScrub(it) },
+            onValueChangeFinished = onScrubEnd,
+            modifier = Modifier.weight(1f).semantics { contentDescription = label; stateDescription = state },
+        )
+        Text(
+            state,
+            style = MaterialTheme.typography.labelLarge,
+            textAlign = TextAlign.End,
+            modifier = Modifier.padding(start = 8.dp).widthIn(min = 52.dp).clearAndSetSemantics {},
+        )
+    }
+}
+
 @Composable
 fun SearchBar(
     state: SearchState,
@@ -346,11 +375,11 @@ fun BoxScope.Pill(text: String?, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun BoxScope.ReturnButton(page: Int?, modifier: Modifier, onClick: () -> Unit) {
-    var last by remember { mutableIntStateOf(0) }
-    if (page != null && page != last) last = page
+fun BoxScope.ReturnButton(text: String?, modifier: Modifier, onClick: () -> Unit) {
+    var last by remember { mutableStateOf("") }
+    if (text != null && text != last) last = text
     AnimatedVisibility(
-        page != null, modifier.align(Alignment.BottomCenter),
+        text != null, modifier.align(Alignment.BottomCenter),
         enter = fadeIn(tween(FADE_MS)), exit = fadeOut(tween(FADE_MS)),
     ) {
         Surface(
@@ -361,7 +390,7 @@ fun BoxScope.ReturnButton(page: Int?, modifier: Modifier, onClick: () -> Unit) {
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 20.dp)) {
-                Text(stringResource(R.string.back_to_page, last + 1), style = MaterialTheme.typography.labelLarge)
+                Text(last, style = MaterialTheme.typography.labelLarge)
             }
         }
     }

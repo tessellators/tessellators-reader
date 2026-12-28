@@ -45,7 +45,13 @@ class ArraySource(private val bytes: ByteArray) : ByteSource {
  *
  * Encrypted files yield nothing: their strings cannot be read without the key.
  */
-class PdfOutlineParser(source: ByteSource) {
+class PdfOutlineParser(source: ByteSource, limitMs: Long = 25_000) {
+    /** For everything together. Each part has a smaller budget of its own where it can grow. */
+    private val end = System.nanoTime() + limitMs * 1_000_000
+
+    private fun checkTime() {
+        if (System.nanoTime() - end > 0) throw Malformed("takes too long")
+    }
 
     private class Malformed(message: String) : IOException(message)
     private data class Ref(val num: Int)
@@ -593,6 +599,7 @@ class PdfOutlineParser(source: ByteSource) {
     }
 
     private fun resolve(o: Any?): Any? {
+        checkTime()
         var v = o
         repeat(8) {
             val ref = v as? Ref ?: return v
@@ -707,6 +714,7 @@ class PdfOutlineParser(source: ByteSource) {
             val out = ByteArrayOutputStream(data.size * 3)
             val buffer = ByteArray(16 * 1024)
             while (!inflater.finished()) {
+                checkTime()
                 val n = inflater.inflate(buffer)
                 if (n == 0 && (inflater.needsInput() || inflater.needsDictionary())) break
                 out.write(buffer, 0, n)
@@ -764,6 +772,7 @@ class PdfOutlineParser(source: ByteSource) {
     // ---- Syntax -------------------------------------------------------------------------------
 
     private fun parseObject(c: Cursor, depth: Int): Any? {
+        checkTime()
         if (depth > MAX_DEPTH) throw Malformed("nested too deeply")
         c.skipSpace()
         val ch = c.peek()

@@ -1,29 +1,47 @@
 package com.tessellators.reader.doc
 
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 
 /**
- * Content fingerprint: SHA-256 over (file size as 8 big-endian bytes, first 64 KB, last 64 KB).
- * Cheap on huge files and independent of the URI the file arrived through.
+ * Identity of a document: SHA-256 over its whole content, independent of the address it arrived through.
+ * Nothing that is stored about one file can therefore ever be shown for another.
  */
 object Fingerprint {
-    const val CHUNK = 64 * 1024
+    /** Sets these apart from the identities of versions before 0.8.0, which are plain SHA-256 values. */
+    private const val MARK = "c"
+
+    fun of(input: InputStream): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(256 * 1024)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            digest.update(buffer, 0, n)
+        }
+        return MARK + digest.hex()
+    }
+
+    fun isOld(fingerprint: String) = !fingerprint.startsWith(MARK) || fingerprint.length != 65
 
     /**
-     * @param size total file size in bytes.
-     * @param readAt reads up to `length` bytes at `offset`; must return exactly `length` bytes
-     *   unless the end of the file is reached.
+     * The identity that versions before 0.8.0 used, from size, start and end of a file. Only for finding the
+     * reading position they stored, never for deciding what to show.
+     *
+     * @param readAt reads up to `length` bytes at `offset`
      */
-    fun compute(size: Long, readAt: (offset: Long, length: Int) -> ByteArray): String {
+    fun old(size: Long, readAt: (offset: Long, length: Int) -> ByteArray): String {
         require(size >= 0) { "size must be >= 0" }
         val digest = MessageDigest.getInstance("SHA-256")
         digest.update(ByteBuffer.allocate(Long.SIZE_BYTES).putLong(size).array())
-        val headLen = minOf(size, CHUNK.toLong()).toInt()
-        if (headLen > 0) digest.update(readAt(0, headLen))
-        // Tail chunk; overlaps the head for files under 128 KB, which is fine and deterministic.
-        val tailLen = minOf(size, CHUNK.toLong()).toInt()
-        if (tailLen > 0) digest.update(readAt(size - tailLen, tailLen))
-        return digest.digest().joinToString("") { "%02x".format(it) }
+        val length = minOf(size, 64 * 1024L).toInt()
+        if (length > 0) {
+            digest.update(readAt(0, length))
+            digest.update(readAt(size - length, length))
+        }
+        return digest.hex()
     }
+
+    private fun MessageDigest.hex() = digest().joinToString("") { "%02x".format(it) }
 }

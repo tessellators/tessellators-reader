@@ -45,6 +45,9 @@ interface DocumentDao {
     )
     suspend fun setPosition(fingerprint: String, page: Int, x: Float, y: Float, zoom: Float)
 
+    @Query("UPDATE documents SET book_title = :title WHERE fingerprint = :fingerprint")
+    suspend fun setBookTitle(fingerprint: String, title: String?)
+
     @Query("UPDATE documents SET page_mode = :mode WHERE fingerprint = :fingerprint")
     suspend fun setPageMode(fingerprint: String, mode: String)
 
@@ -60,6 +63,9 @@ interface DocumentDao {
 
     @Query("UPDATE documents SET pinned = :pinned WHERE fingerprint = :fingerprint")
     suspend fun setPinned(fingerprint: String, pinned: Boolean)
+
+    @Query("DELETE FROM documents WHERE fingerprint = :fingerprint")
+    suspend fun delete(fingerprint: String)
 
     @Query("DELETE FROM documents")
     suspend fun deleteAll()

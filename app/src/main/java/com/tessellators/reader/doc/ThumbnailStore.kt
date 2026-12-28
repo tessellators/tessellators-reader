@@ -3,7 +3,6 @@ package com.tessellators.reader.doc
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import androidx.pdf.PdfDocument
 import com.tessellators.reader.data.DocumentDao
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -11,7 +10,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Small first-page thumbnails for Recents, stored as WebP in app-private storage. */
+/** Small pictures of first pages and book covers for Recents, stored as WebP in app-private storage. */
 class ThumbnailStore(context: Context, private val dao: DocumentDao) {
     private val dir = File(context.filesDir, "thumbs")
     private val lock = Mutex()
@@ -23,10 +22,10 @@ class ThumbnailStore(context: Context, private val dao: DocumentDao) {
         if (f.exists()) BitmapFactory.decodeFile(f.path) else null
     }
 
-    suspend fun ensure(fingerprint: String, document: PdfDocument) {
+    suspend fun ensure(fingerprint: String, picture: suspend (width: Int) -> Bitmap?) {
         val f = file(fingerprint)
-        if (f.exists() || document.pageCount == 0) return
-        val flat = document.renderPage(0, THUMB_WIDTH_PX) ?: return
+        if (f.exists()) return
+        val flat = picture(THUMB_WIDTH_PX) ?: return
         withContext(Dispatchers.IO) {
             lock.withLock {
                 // Removed or cleared while the page was drawn.
@@ -38,6 +37,8 @@ class ThumbnailStore(context: Context, private val dao: DocumentDao) {
             }
         }
     }
+
+    suspend fun rename(from: String, to: String): Unit = lock.withLock { file(from).renameTo(file(to)) }
 
     suspend fun delete(fingerprint: String): Unit = lock.withLock { file(fingerprint).delete() }
 

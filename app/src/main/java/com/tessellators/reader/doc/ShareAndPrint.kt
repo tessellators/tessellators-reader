@@ -20,17 +20,13 @@ import java.io.IOException
 import java.io.InputStream
 import kotlin.concurrent.thread
 
-private const val PDF = "application/pdf"
-
-private val DocumentEntity.fileName get() = if (displayName.endsWith(".pdf", ignoreCase = true)) displayName else "$displayName.pdf"
-
 /** Share sheet with the original file and its original name. */
 fun DocumentEntity.shareIntent(context: Context): Intent {
     val stream: Uri = cachedPath
         ?.let { FileProvider.getUriForFile(context, "${context.packageName}.files", File(it), fileName) }
         ?: uri.toUri()
     val send = Intent(Intent.ACTION_SEND)
-        .setType(PDF)
+        .setType(type.mimeType)
         .putExtra(Intent.EXTRA_STREAM, stream)
         .putExtra(Intent.EXTRA_TITLE, fileName)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

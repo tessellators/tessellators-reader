@@ -6,7 +6,7 @@ One line per non-obvious choice. Newest at the bottom.
 - No navigation library: three screens are a sealed `Screen` in `MainViewModel` plus `BackHandler`.
 - No DI framework: `ReaderApp` holds the database, opener, thumbnail store and PDF loader.
 - Reader ViewModel is activity-scoped so the open document survives rotation; it closes the document when the reader is left.
-- Document identity is SHA-256(size, first 64 KB, last 64 KB), computed with positional reads, never reading the whole file.
+- Document identity is SHA-256 over the whole content (replaces size, start and end since 0.8.0). Entries of earlier versions get the new identity when they are opened again.
 - Room schema already has position, page-mode and cache columns so later milestones need no migration.
 - Removing from Recents sets `hidden`; once the undo has passed, private copy and thumbnail are deleted, at the latest at the next start. Reopening the file unhides it and keeps its position.
 - Room 2.8.5 over Room 3.x: stable, Android-only app, no need for KMP.
@@ -47,3 +47,12 @@ One line per non-obvious choice. Newest at the bottom.
 - Checks and releases run on the maintainer's PC, not on GitHub (`DEV-25`, `DEV-30`). Dependencies are scanned and updated by hand before each release, at least once a month (`DEV-15`, `SEC-22`).
 - The app is called Reader, by Tessellators. App ID, certificate, repository, download files and tags keep the old name: installed apps and links depend on them.
 - The update check asks for the repository by its number (`/repositories/1511346946`), because it refuses redirects and a renamed repository would answer with one. The number stays the same.
+- Markdown and EPUB are drawn as native text, not in a `WebView`: without a browser engine there is nothing that could run a script or load an address. Readium was left out because its EPUB view turns scripts on.
+- The isolated process `text/` turns both into plain blocks. The app checks every number it gets back, and pictures arrive as pixels, so no file format is ever decoded in the app's own process.
+- commonmark-java reads Markdown: maintained, and without dependencies of its own. An exception to "no new library", because the format has too many corner cases for an own parser.
+- ZIP, XHTML and CSS of books have small own readers: limits on size, depth and time, no entities, and only the few styles that carry meaning. Books get the typography of the app and not that of their publisher.
+- A Markdown file cannot show pictures that lie next to it: Android lends the app only the file itself.
+- The settings block at the start of some Markdown files is hidden, because it is meant for other programs.
+- Every open document has its own isolated process, which ends with it.
+- A position in a text is the block and the share of it above the screen, so it survives another text size and rotation.
+- Text positions are shown in per cent: a page number would change with the text size.

@@ -1,7 +1,11 @@
 package com.tessellators.reader.ui.reader
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.RectF
+import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -68,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.pdf.PdfDocument
 import com.tessellators.reader.R
+import com.tessellators.reader.doc.cleanName
 import com.tessellators.reader.doc.renderPage
 import com.tessellators.reader.outline.OutlineItem
 import kotlinx.coroutines.CancellationException
@@ -83,7 +88,11 @@ private fun SheetTitle(text: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ContentsSheet(items: List<OutlineItem>, page: Int, onOpen: (Int) -> Unit, onDismiss: () -> Unit) {
+fun ContentsSheet(
+    items: List<OutlineItem>, page: Int, onOpen: (Int) -> Unit, onDismiss: () -> Unit,
+    /** Off for texts, which have no pages. */
+    numbers: Boolean = true,
+) {
     val here = remember(items, page) { items.indexOfLast { it.page in 0..page } }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
         SheetTitle(stringResource(R.string.contents))
@@ -91,7 +100,7 @@ fun ContentsSheet(items: List<OutlineItem>, page: Int, onOpen: (Int) -> Unit, on
         LazyColumn(state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
             itemsIndexed(items) { index, item ->
                 val color = if (index == here) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                val label = stringResource(R.string.contents_page, item.title, item.page + 1)
+                val label = if (numbers) stringResource(R.string.contents_page, item.title, item.page + 1) else item.title
                 val open = { onOpen(item.page) }
                 Row(
                     Modifier
@@ -118,7 +127,7 @@ fun ContentsSheet(items: List<OutlineItem>, page: Int, onOpen: (Int) -> Unit, on
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).padding(end = 16.dp),
                     )
-                    if (item.page >= 0) {
+                    if (numbers && item.page >= 0) {
                         Text(
                             "${item.page + 1}",
                             style = MaterialTheme.typography.bodyMedium,
@@ -248,6 +257,34 @@ fun GoToPageDialog(pageCount: Int, onOpen: (Int) -> Unit, onDismiss: () -> Unit)
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** Asks, and only then hands the address to another app. */
+@Composable
+fun LinkQuestion(uri: Uri, activity: Activity, onBlocked: () -> Unit, onNoApp: () -> Unit, onDone: () -> Unit) {
+    LinkDialog(
+        address = cleanName(uri.toString()),
+        host = uri.host,
+        onOpen = {
+            onDone()
+            when {
+                uri.scheme?.lowercase() !in SAFE_SCHEMES -> onBlocked()
+                !activity.open(uri) -> onNoApp()
+            }
+        },
+        onDismiss = onDone,
+    )
+}
+
+private val SAFE_SCHEMES = setOf("http", "https", "mailto", "tel")
+
+private fun Activity.open(uri: Uri): Boolean = try {
+    startActivity(Intent(Intent.ACTION_VIEW, uri))
+    true
+} catch (_: ActivityNotFoundException) {
+    false
+} catch (_: SecurityException) {
+    false
 }
 
 /** Shows where a link really leads before anything opens. */

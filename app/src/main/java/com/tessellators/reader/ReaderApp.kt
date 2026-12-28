@@ -42,7 +42,7 @@ class ReaderApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // PDFs are parsed in isolated processes that also run this Application.
+        // Documents are parsed in isolated processes that also run this Application.
         // Isolated processes may not bind services or touch app storage, so do nothing there.
         if (Process.isIsolated()) return
         database = ReaderDatabase.create(this)

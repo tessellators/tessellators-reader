@@ -29,6 +29,7 @@ import kotlinx.coroutines.withContext
 private enum class ShippedLicence(@get:StringRes val title: Int, @get:StringRes val parts: Int, val file: String) {
     Apache(R.string.licence_apache, R.string.licence_apache_parts, "LICENSE"),
     Bsd(R.string.licence_bsd, R.string.licence_bsd_parts, "protobuf-BSD-3-Clause.txt"),
+    Bsd2(R.string.licence_bsd2, R.string.licence_bsd2_parts, "commonmark-BSD-2-Clause.txt"),
     Ofl(R.string.licence_ofl, R.string.licence_ofl_parts, "Inter-OFL-1.1.txt"),
 }
 

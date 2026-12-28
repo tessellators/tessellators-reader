@@ -84,11 +84,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tessellators.reader.R
 import com.tessellators.reader.ReaderApp
 import com.tessellators.reader.data.DocumentEntity
+import com.tessellators.reader.data.DocumentKind
 import com.tessellators.reader.doc.DefaultPdfApp
 import com.tessellators.reader.settings.Settings
 import com.tessellators.reader.ui.settings.chooseDefaultPdfApp
 import com.tessellators.reader.ui.settings.openReleasePage
 import com.tessellators.reader.ui.settings.rememberDefaultPdfApp
+import com.tessellators.reader.ui.text.percent
 import com.tessellators.reader.ui.theme.BrandMark
 import com.tessellators.reader.ui.theme.PrismProgress
 import com.tessellators.reader.ui.theme.TessellatedCover
@@ -189,13 +191,15 @@ fun RecentsScreen(
             if (all != null && all.isEmpty()) {
                 settings.availableUpdate?.let { UpdateNotice(it) }
                 Empty(Modifier.weight(1f)) {
-                    // Nothing is listed, but the positions of removed PDFs are still there.
+                    // Nothing is listed, but the positions of removed files are still there.
                     if (hasHistory) ClearButton(R.string.clear_positions) { confirmClear = true }
                 }
             } else {
                 val latest = all.orEmpty().maxByOrNull { it.lastOpenedAt }.takeIf { !filtering }
                 val rest = when {
-                    filtering -> all.orEmpty().filter { it.displayName.contains(filter.trim(), ignoreCase = true) }
+                    filtering -> all.orEmpty().filter { doc ->
+                        listOf(doc.displayName, doc.title).any { it.contains(filter.trim(), ignoreCase = true) }
+                    }
                     // Pinned files keep their place even when one of them is also the latest.
                     else -> all.orEmpty().filter { it.pinned || it !== latest }
                 }
@@ -259,7 +263,7 @@ fun RecentsScreen(
                 }
             }
             Button(
-                onClick = { picker.launch(arrayOf("application/pdf")) },
+                onClick = { picker.launch(OPENABLE) },
                 shape = CircleShape,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -297,7 +301,7 @@ fun RecentsScreen(
         )
     }
 
-    // Asked once, here and not in the reader, so a first PDF opened from another app is not interrupted.
+    // Asked once, here and not in the reader, so a first file opened from another app is not interrupted.
     if (settings.updateChecks == null) {
         fun answer(on: Boolean) = app.scope.launch {
             app.settings.setUpdateChecks(on)
@@ -319,7 +323,9 @@ fun RecentsScreen(
 
 private const val FILTER_FROM = 8
 
-private val DocumentEntity.title get() = displayName.removeSuffix(".pdf")
+/** Many apps report Markdown as plain text, and some know neither format. The content decides after the choice. */
+private val OPENABLE = DocumentKind.entries.map { it.mimeType }.toTypedArray() +
+    arrayOf("text/x-markdown", "text/plain", "application/octet-stream")
 
 @Composable
 private fun ClearButton(text: Int, onClick: () -> Unit) {
@@ -440,13 +446,16 @@ private fun ContinueCard(doc: DocumentEntity, onClick: () -> Unit, onPin: () -> 
 private fun Progress(doc: DocumentEntity, color: Color) {
     if (doc.pageCount <= 0) return
     val page = (doc.lastPage + 1).coerceAtMost(doc.pageCount)
+    val paged = doc.type == DocumentKind.Pdf
+    val share = if (paged) page.toFloat() / doc.pageCount else doc.pageX.coerceIn(0f, 1f)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            stringResource(R.string.page_x_of_y, page, doc.pageCount),
+            if (paged) stringResource(R.string.page_x_of_y, page, doc.pageCount)
+            else stringResource(R.string.share_read, percent(share)),
             style = MaterialTheme.typography.bodyMedium,
             color = color,
         )
-        PrismProgress(page.toFloat() / doc.pageCount, Modifier.fillMaxWidth())
+        PrismProgress(share, Modifier.fillMaxWidth())
     }
 }
 

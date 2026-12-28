@@ -146,6 +146,12 @@ dependencies {
     ksp(libs.room.compiler)
     implementation(libs.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.commonmark.core)
+    implementation(libs.commonmark.tables)
+    implementation(libs.commonmark.strikethrough)
+    implementation(libs.commonmark.alerts)
+    implementation(libs.commonmark.tasks)
+    implementation(libs.commonmark.footnotes)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

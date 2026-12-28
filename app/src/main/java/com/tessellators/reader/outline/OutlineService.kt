@@ -9,11 +9,9 @@ import android.os.IBinder
 import android.os.Message
 import android.os.Messenger
 import android.os.ParcelFileDescriptor
+import android.os.Process
 import android.os.RemoteException
-import android.system.ErrnoException
-import android.system.Os
 import androidx.core.os.BundleCompat
-import java.io.IOException
 
 /**
  * Parses outlines, links and image places in an isolated process: no permissions, no network, no app storage. It only sees
@@ -27,9 +25,8 @@ class OutlineService : Service() {
         return Messenger(Handler(thread.looper, ::handle)).binder
     }
 
-    override fun onDestroy() {
-        thread.quitSafely()
-    }
+    /** Also ends a file that keeps the parser busy. Every file has a process of its own. */
+    override fun onDestroy() = Process.killProcess(Process.myPid())
 
     private fun handle(message: Message): Boolean {
         val fd = BundleCompat.getParcelable(message.data, KEY_FILE, ParcelFileDescriptor::class.java) ?: return true
@@ -73,24 +70,6 @@ class OutlineService : Service() {
             to?.send(Message.obtain(null, what).apply { data = content })
         } catch (_: RemoteException) {
             // The reader was closed in the meantime.
-        }
-    }
-
-    private class FileSource(private val fd: ParcelFileDescriptor) : ByteSource {
-        override val size = fd.statSize
-
-        override fun read(offset: Long, into: ByteArray): Int {
-            var done = 0
-            try {
-                while (done < into.size) {
-                    val n = Os.pread(fd.fileDescriptor, into, done, into.size - done, offset + done)
-                    if (n <= 0) break
-                    done += n
-                }
-            } catch (e: ErrnoException) {
-                throw IOException(e)
-            }
-            return done
         }
     }
 

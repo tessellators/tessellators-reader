@@ -1,6 +1,6 @@
 # Reader
 
-Minimal Android PDF reader. Kotlin, Compose, Material 3, `androidx.pdf`. One module, no DI, no navigation library.
+Minimal Android reader for PDF, EPUB and Markdown. Kotlin, Compose, Material 3, `androidx.pdf`, commonmark-java. One module, no DI, no navigation library.
 
 ## Commands
 
@@ -31,13 +31,16 @@ The signing key exists once and never enters the repository. It is in `signing/`
 - `ui/theme/Prism`: mark, glow, progress and stand-in covers shared by the app's own screens.
 - `doc/`: opening, fingerprint, private copies, page pictures, share, print, default PDF app.
 - `outline/`: parser for contents, links and image places, in its isolated service.
+- `text/`: Markdown and EPUB to plain blocks, in its isolated service (`TextService`). `TextSession` is its side in the app, `TextCodec` the format between them.
+- `ui/text/`: draws the blocks. `TextScreen` wires everything, `BlockView` draws one, `TextInk` has the colours of the page modes.
 - `data/` Room, `settings/` DataStore, `update/` GitHub check.
 
 ## Rules
 
-- PDFs are untrusted: parse them only in an isolated process.
+- Every file is untrusted: parse it only in an isolated process. No `WebView`. Nothing that a file refers to is ever loaded.
 - Network code only in `update/`, only after opt-in. No storage permissions. No new library unless a feature is impossible without it.
 - Look and feel follow Player: its tile colours, Inter, rounded cards. Check every screen in the dark and the light theme.
+- `scripts/sample_epub.py` makes the sample book of the emulator tests.
 - Nothing visible while reading. Text at least 14 sp, touch targets at least 48 dp, all text in `strings.xml`.
 - Non-obvious choices get one line in `DECISIONS.md`.
 - Commits, pull requests and comments name no assistant as author, and no tool adds a line about itself.
