@@ -18,17 +18,19 @@ enum class DocumentKind(val extensions: List<String>, val mimeType: String) {
 
         /**
          * Goes by the content where it is clear, and otherwise by what the other app says. Null is a text or
-         * something else that is not for this app; a damaged PDF still counts as one.
+         * something else that is not for this app; a damaged PDF still counts as one. A Markdown file can write about
+         * PDFs, so there only the very start counts.
          */
         fun detect(start: ByteArray, fileName: String, mimeType: String?): DocumentKind? {
             val text = String(start, Charsets.ISO_8859_1)
             val type = mimeType?.lowercase()?.substringBefore(';')?.trim()
+            val markdown = Markdown.matches(fileName) || type == Markdown.mimeType || type == "text/x-markdown"
             return when {
-                "%PDF-" in text -> Pdf
+                text.startsWith("%PDF-") || !markdown && "%PDF-" in text -> Pdf
                 text.startsWith("PK\u0003\u0004") -> Epub.takeIf {
                     Epub.matches(fileName) || type == Epub.mimeType || "mimetypeapplication/epub+zip" in text
                 }
-                Markdown.matches(fileName) || type == Markdown.mimeType || type == "text/x-markdown" -> Markdown
+                markdown -> Markdown
                 Pdf.matches(fileName) || type == Pdf.mimeType || type == "application/x-pdf" -> Pdf
                 else -> null
             }
