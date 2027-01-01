@@ -19,6 +19,7 @@ A small, private reader for PDF, EPUB and Markdown files on Android that opens e
 - Dims below the system minimum with a swipe on the left edge.
 - Opens PDFs with a password. The password is never saved.
 - Keeps recent files at hand, with pins for the ones you need often. Attachments from mail and chat get a private copy, so they open again later.
+- A Markdown file that you edit keeps its place in Recents if you chose it with "Open a file". Opened again from another app or the file picker, it counts as a new file and starts at the top.
 - Offers settings for the theme, screen timeout, volume keys and rotation.
 
 ## Install
