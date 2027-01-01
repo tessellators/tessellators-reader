@@ -46,7 +46,7 @@ try {
     }
     # Unsigned, unless this PC is set up to sign.
     $apk = Get-ChildItem app\build\outputs\apk\release\*.apk | Sort-Object LastWriteTime | Select-Object -Last 1
-    Invoke-Tool "Release APK stays under 10 MB" { & $bash scripts/check-size.sh "app/build/outputs/apk/release/$($apk.Name)" }
+    Invoke-Tool "Release APK stays under 50 MB" { & $bash scripts/check-size.sh "app/build/outputs/apk/release/$($apk.Name)" }
 
     $report = Join-Path $root "build\dependencies.txt"
     New-Item -ItemType Directory -Force (Split-Path $report) | Out-Null
