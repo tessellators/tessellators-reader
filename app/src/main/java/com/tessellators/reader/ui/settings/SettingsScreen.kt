@@ -264,7 +264,6 @@ private fun UpdateRows(settings: Settings, app: ReaderApp) {
             checking -> stringResource(R.string.update_checking)
             available != null -> stringResource(R.string.update_view)
             result == UpdateChecker.Result.UpToDate -> stringResource(R.string.update_current)
-            result == UpdateChecker.Result.NotPublic -> stringResource(R.string.update_not_public)
             result == UpdateChecker.Result.Failed -> stringResource(R.string.update_failed)
             else -> null
         },

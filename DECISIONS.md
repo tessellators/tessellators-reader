@@ -29,7 +29,7 @@ One line per non-obvious choice. Newest at the bottom.
 - Private copies are named by fingerprint only. `file://` is not accepted: it could point into our own storage.
 - Table of contents: own read-only parser (`outline/`), no library. It runs in an isolated process, bounds every loop and returns nothing on malformed input. Encrypted PDFs show no contents, because their titles cannot be read without the key.
 - Printing a password-protected PDF is refused up front: the print system cannot open the original bytes.
-- Update check: `/releases`, not `/releases/latest`, which leaves out betas. Only the tag is used; the page address is built from the parsed version.
+- Update check: `/releases`, not `/releases/latest`, which leaves out betas. Betas are offered only while a beta is installed. Only the tag is used; the page address is built from the parsed version.
 - With TalkBack on, controls stay visible; finding them must not depend on a timed tap.
 - Emulator tests also run before a merge; they open the app with real PDFs.
 - In-document links the platform renderer does not report (direct `/Dest` and `/Fit` targets, common in Word exports) come from the outline parser, in the same isolated process.

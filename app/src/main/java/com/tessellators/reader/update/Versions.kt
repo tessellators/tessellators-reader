@@ -14,10 +14,13 @@ data class Version(val major: Int, val minor: Int, val patch: Int, val beta: Boo
             Version(a.toInt(), b.toInt(), c.toInt(), beta.isNotEmpty())
         }
 
-        /** The highest version in [tags] that is newer than [installed], or null when up to date. */
+        /**
+         * The highest version in [tags] that is newer than [installed], or null when up to date.
+         * Betas count only while a beta is installed.
+         */
         fun newest(installed: String, tags: List<String>): Version? {
             val current = parse(installed.removeSuffix("-debug")) ?: return null
-            return tags.mapNotNull(::parse).maxOrNull()?.takeIf { it > current }
+            return tags.mapNotNull(::parse).filter { current.beta || !it.beta }.maxOrNull()?.takeIf { it > current }
         }
     }
 }

@@ -129,7 +129,6 @@
     <string name="update_checking">Checking</string>
     <string name="update_current">You have the latest version.</string>
     <string name="update_failed">GitHub couldn\'t be reached.</string>
-    <string name="update_not_public">Releases aren\'t public yet.</string>
     <string name="update_prompt_title">Check for updates?</string>
     <string name="update_prompt_body">The app can ask GitHub once a day whether a new version is out. Nothing about you or your files is sent. You can change this in Settings.</string>
     <string name="update_prompt_yes">Turn on</string>
