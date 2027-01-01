@@ -9,6 +9,16 @@ A small, private reader for PDF, EPUB and Markdown files on Android that opens e
 > [!IMPORTANT]
 > **Built with agentic AI. No guarantee.** Agentic AI was used to build this project, including code, tests and documents. It can contain errors and security problems that nobody has noticed yet. Review and verify the code yourself before you rely on it. See [Disclaimer](#disclaimer).
 
+<p>
+  <img src="docs/recents.webp" width="19%" alt="Recents with a book to continue and files read before">
+  <img src="docs/pdf-calm.webp" width="19%" alt="A PDF in the Calm page mode, white on pure black">
+  <img src="docs/epub.webp" width="19%" alt="A page of an EPUB book with a picture">
+  <img src="docs/markdown.webp" width="19%" alt="A Markdown file with lists, tasks, quotes and notes">
+  <img src="docs/pages.webp" width="19%" alt="The page overview of a PDF">
+</p>
+
+From left to right: Recents, a PDF in Calm, a book, a Markdown file and the page overview. All of them show sample files.
+
 ## What it does
 
 - Opens PDFs, EPUB books and Markdown files from the file picker, "Open with" and the share sheet, and reopens the last one at the exact spot.
