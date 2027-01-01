@@ -2,9 +2,9 @@
 
 A small, private reader for PDF, EPUB and Markdown files on Android that opens everything where you stopped, by Tessellators.
 
-**Beta** for Android 12 and newer. The app works day to day, but it is new. Expect rough edges and [say what you notice](https://github.com/tessellators/tessellators-reader/issues/new/choose).
+For Android 12 and newer. [Say what you notice](https://github.com/tessellators/tessellators-reader/issues/new/choose).
 
-[**Download the newest version**](https://github.com/tessellators/tessellators-reader/releases): open the release at the top and take the `.apk` file. See [Install](#install).
+[**Download the newest version**](https://github.com/tessellators/tessellators-reader/releases/latest): take the `.apk` file. See [Install](#install).
 
 > [!IMPORTANT]
 > **Built with agentic AI. No guarantee.** Agentic AI was used to build this project, including code, tests and documents. It can contain errors and security problems that nobody has noticed yet. Review and verify the code yourself before you rely on it. See [Disclaimer](#disclaimer).
@@ -34,9 +34,11 @@ From left to right: Recents, a PDF in Calm, a book, a Markdown file and the page
 
 ## Install
 
-1. Open the [releases](https://github.com/tessellators/tessellators-reader/releases) on your phone and download `tessellators-reader-<version>.apk` from the newest one.
+1. Open the [newest release](https://github.com/tessellators/tessellators-reader/releases/latest) on your phone and download `tessellators-reader-<version>.apk`.
 2. Open the file. Android asks once whether your browser or file manager may install apps. Allow it.
 3. To make it your default PDF app, open Settings in the app, tap "Make this your PDF app", choose Reader, then "Always". Some apps, such as Drive, still use their own viewer.
+
+[Add to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/tessellators/tessellators-reader): Obtainium installs and updates the app straight from this page.
 
 New versions install over the old one and keep your data. [SECURITY.md](SECURITY.md) says how to check the file before you install it.
 

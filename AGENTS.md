@@ -13,7 +13,7 @@ Minimal Android reader for PDF, EPUB and Markdown. Kotlin, Compose, Material 3, 
 ## Release
 
 1. Look for newer library versions and update what has a known security problem. Do this at least once a month, also without a release.
-2. Raise `reader.version` in `gradle.properties` and complete `CHANGELOG.md`. Versions end in `-beta`; fixes bump PATCH.
+2. Raise `reader.version` in `gradle.properties` and complete `CHANGELOG.md`. Versions are `MAJOR.MINOR.PATCH`; fixes bump PATCH. A beta ends in `-beta` and is a pre-release.
 3. Merge, run `.\scripts\check.ps1 -Device` on `main`, then push the tag `v<version>`.
 4. Run `.\scripts\release.ps1`. It tests, builds and signs a fresh clone of the tag and makes a **draft** release with the APK and `SHA256SUMS.txt`. `-DryRun` does everything except the release.
 5. Download the files of the draft and check names, checksum, the version inside the APK and the signing certificate. Then publish it.
