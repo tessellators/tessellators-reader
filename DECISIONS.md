@@ -2,7 +2,7 @@
 
 One line per non-obvious choice. Newest at the bottom.
 
-- Renderer: `androidx.pdf` 1.0.0-beta01. Rendering, scrolling, zoom, selection and links are the library's.
+- Renderer: `androidx.pdf` 1.0.0-beta01, the newest version of that library. Rendering, scrolling, zoom, selection and links are the library's.
 - No navigation library: three screens are a sealed `Screen` in `MainViewModel` plus `BackHandler`.
 - No DI framework: `ReaderApp` holds the database, opener, thumbnail store and PDF loader.
 - Reader ViewModel is activity-scoped so the open document survives rotation; it closes the document when the reader is left.
@@ -13,7 +13,7 @@ One line per non-obvious choice. Newest at the bottom.
 - Inter, as in Player (replaces the system font of the first betas): one variable file cut down to Latin, Greek and Cyrillic, 250 KB. Other scripts fall back to the system font. Small M3 styles raised to 14 sp minimum.
 - Dynamic colour off: the violet, pink and gold tiles of Player (replaces the amber of the first betas). Paper mode gets its own warm controls.
 - Built-in Kotlin of AGP 9; `org.jetbrains.kotlin.android` is declared `apply false` only to pin KGP 2.5.0.
-- Versioning: `MAJOR.MINOR.PATCH-beta`, no counter; fixes bump PATCH (0.1.0-beta, 0.1.1-beta). Valid SemVer, so 0.1.0-beta < 0.1.0. `versionCode = major*1e6 + minor*1e4 + patch*100 + (1 beta, 2 final)`.
+- Versioning: `MAJOR.MINOR.PATCH`, fixes bump PATCH. A beta ends in `-beta`, without a counter, and is a pre-release (1.1.0-beta, 1.1.1-beta). Valid SemVer, so 1.1.0-beta < 1.1.0. `versionCode = major*1e6 + minor*1e4 + patch*100 + (1 beta, 2 final)`.
 - Releases are built and signed only from a fresh clone of a `v*` tag; the keystore never enters the repo.
 - Debug builds use the `.debug` application id suffix so they install next to release builds.
 - The Application returns early in androidx.pdf's isolated sandbox process; binding services there crashes it.

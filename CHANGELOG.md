@@ -4,6 +4,10 @@ Changes that users notice. The format follows [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+## [1.0.0] - 2027-01-01
+
+First stable release. Reader opens PDFs, EPUB books and Markdown files on Android, and each one opens again exactly where you stopped. It works offline, has no accounts, ads or analytics, and shows nothing but the page while you read.
+
 ### Changed
 
 - Once a stable version is installed, the update notice offers only stable versions. A beta is still offered both.
