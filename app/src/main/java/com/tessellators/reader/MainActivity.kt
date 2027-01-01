@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
         viewModelFactory {
             initializer {
                 val app = application as ReaderApp
-                MainViewModel(app.opener, app.database.documents(), createSavedStateHandle())
+                MainViewModel(app.opener, app.database.documents(), app.openingMark, createSavedStateHandle())
             }
         }
     }
@@ -59,6 +59,16 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         intent.pdfUri()?.let(viewModel::open)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        (application as ReaderApp).openingMark.resume()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        (application as ReaderApp).openingMark.pause()
     }
 
     /** "Open with" and "Share to" both hand over one document. */
@@ -93,6 +103,7 @@ private fun AppRoot(activity: MainActivity, viewModel: MainViewModel) {
         AppTheme.Dark -> true
     }
     val screen by viewModel.screen.collectAsStateWithLifecycle()
+    val lastFailed by viewModel.lastFailed.collectAsStateWithLifecycle()
     val settingsOpen by viewModel.settingsOpen.collectAsStateWithLifecycle()
     val readerViewModel: ReaderViewModel = viewModel { ReaderViewModel(app) }
 
@@ -115,6 +126,7 @@ private fun AppRoot(activity: MainActivity, viewModel: MainViewModel) {
                 onOpenKnown = viewModel::openKnown,
                 onSettings = { viewModel.showSettings(true) },
                 settings = settings,
+                lastFailed = lastFailed,
             )
             Screen.Opening -> {
                 BackHandler { viewModel.showRecents() }

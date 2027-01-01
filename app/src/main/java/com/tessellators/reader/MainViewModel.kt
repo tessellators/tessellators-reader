@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.tessellators.reader.data.DocumentDao
 import com.tessellators.reader.doc.DocumentOpener
 import com.tessellators.reader.doc.Fingerprint
+import com.tessellators.reader.doc.OpeningMark
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,8 +25,13 @@ sealed interface Screen {
 class MainViewModel(
     private val opener: DocumentOpener,
     private val dao: DocumentDao,
+    private val mark: OpeningMark,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
+
+    /** The app ended while it was opening a file, so that file is not opened again without being asked for. */
+    private val _lastFailed = MutableStateFlow(false)
+    val lastFailed: StateFlow<Boolean> = _lastFailed.asStateFlow()
 
     private val _screen = MutableStateFlow(restore())
     val screen: StateFlow<Screen> = _screen.asStateFlow()
@@ -35,10 +41,26 @@ class MainViewModel(
 
     private var opening: Job? = null
 
-    private fun restore(): Screen =
-        saved.get<String>(KEY_READER)?.let { Screen.Reader(it) } ?: Screen.Recents
+    private fun restore(): Screen {
+        val fingerprint = saved.get<String>(KEY_READER) ?: return Screen.Recents
+        val stuck = mark.left() ?: return Screen.Reader(fingerprint)
+        saved[KEY_READER] = null
+        reportStuck(stuck)
+        return Screen.Recents
+    }
+
+    /** The mark stays until something is opened, so that every start until then leads to Recents. */
+    private fun reportStuck(stuck: String) {
+        _lastFailed.value = true
+        if (stuck.isEmpty()) mark.forgetLeft()
+    }
+
+    /** A file that was removed from Recents since then is not opened by itself anyway. */
+    private suspend fun stillStuck(stuck: String) = stuck.isEmpty() || dao.isListed(stuck)
 
     private fun go(screen: Screen) {
+        if (screen != Screen.Recents) _lastFailed.value = false
+        if (screen == Screen.Recents || screen == Screen.OpenFailed) mark.end()
         _screen.value = screen
         saved[KEY_READER] = (screen as? Screen.Reader)?.fingerprint
     }
@@ -46,6 +68,7 @@ class MainViewModel(
     private fun opening(resolve: suspend () -> Screen) {
         opening?.cancel()
         showSettings(false)
+        mark.begin()
         go(Screen.Opening)
         opening = viewModelScope.launch { go(resolve()) }
     }
@@ -61,16 +84,31 @@ class MainViewModel(
      * After an app update, the icon starts the app with the request that opened it last, whose permission is gone.
      * That is a normal start, so it leads back to the last page and not to an error.
      */
-    fun openAtStart(uri: Uri) = opening {
-        when (val r = opener.open(uri)) {
-            is DocumentOpener.Result.Opened -> Screen.Reader(r.fingerprint)
-            DocumentOpener.Result.NoPermission -> last()
-            DocumentOpener.Result.Failed -> Screen.OpenFailed
+    fun openAtStart(uri: Uri) {
+        val stuck = mark.left()
+        opening {
+            when (val r = opener.open(uri)) {
+                is DocumentOpener.Result.Opened -> Screen.Reader(r.fingerprint)
+                DocumentOpener.Result.NoPermission -> if (stuck != null && stillStuck(stuck)) {
+                    _lastFailed.value = true
+                    Screen.Recents
+                } else {
+                    last()
+                }
+                DocumentOpener.Result.Failed -> Screen.OpenFailed
+            }
         }
     }
 
-    /** Started from the home screen: straight back to the page the user left. */
-    fun openLast() = opening { last() }
+    /** Started from the home screen: straight back to the page the user left, unless opening it ended the app. */
+    fun openLast() {
+        val stuck = mark.left() ?: return opening { last() }
+        viewModelScope.launch {
+            if (stillStuck(stuck)) return@launch reportStuck(stuck)
+            mark.forgetLeft()
+            opening { last() }
+        }
+    }
 
     private suspend fun last() = dao.mostRecent()?.let { Screen.Reader(opener.renew(it.fingerprint)) } ?: Screen.Recents
 

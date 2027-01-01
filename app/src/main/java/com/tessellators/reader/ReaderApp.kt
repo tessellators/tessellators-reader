@@ -7,11 +7,13 @@ import androidx.pdf.PdfSandboxHandle
 import androidx.pdf.SandboxedPdfLoader
 import com.tessellators.reader.data.ReaderDatabase
 import com.tessellators.reader.doc.DocumentOpener
+import com.tessellators.reader.doc.OpeningMark
 import com.tessellators.reader.doc.SharedPages
 import com.tessellators.reader.doc.ThumbnailStore
 import com.tessellators.reader.outline.OutlineLoader
 import com.tessellators.reader.settings.SettingsStore
 import com.tessellators.reader.update.UpdateChecker
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,6 +38,7 @@ class ReaderApp : Application() {
         private set
     lateinit var outlines: OutlineLoader
         private set
+    val openingMark by lazy { OpeningMark(File(filesDir, "opening")) }
     val pdfLoader: PdfLoader by lazy { SandboxedPdfLoader(this) }
 
     private var sandbox: PdfSandboxHandle? = null

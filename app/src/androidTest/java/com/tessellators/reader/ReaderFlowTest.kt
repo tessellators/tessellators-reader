@@ -88,6 +88,7 @@ class ReaderFlowTest {
 
     @Before fun reset(): Unit = runBlocking {
         app.opener.clearHistory()
+        mark.delete()
         app.settings.setUpdateChecks(false)
         app.settings.setDefaultOffered(true)
         shell("cmd package clear-package-preferred-activities ${app.packageName}")
@@ -415,6 +416,49 @@ class ReaderFlowTest {
             compose.onAllNodesWithText("Clear kept reading positions").fetchSemanticsNodes().isEmpty()
         }
         assertEquals(false, runBlocking { app.database.documents().hasHistory().first() })
+    }
+
+    /** There as long as a file is being opened. Written by a test, it is what a crash while opening leaves. */
+    private val mark get() = File(app.filesDir, "opening")
+    private val startIntent get() = Intent(Intent.ACTION_MAIN).setClass(app, MainActivity::class.java)
+    private val lastFailed = "The last file didn't open properly."
+
+    @Test fun startsWithRecentsAfterAFileEndedTheApp() {
+        open("guide.pdf")
+        waitForPage(0)
+        waitForCopyAndThumbnail()
+        compose.waitUntil("no mark once the page is shown", WAIT) { !mark.exists() }
+        val fingerprint = runBlocking { app.database.documents().mostRecent()!!.fingerprint }
+        scenario!!.close()
+        mark.writeText(fingerprint)
+        for (theme in listOf(AppTheme.Light, AppTheme.Dark)) {
+            runBlocking { app.settings.setTheme(theme) }
+            launch(startIntent)
+            waitForText(lastFailed)
+            // The list comes from the database, a moment after the sentence above it.
+            compose.waitUntil("the file", WAIT) { runCatching { compose.onNodeWithText("Continue reading").assertIsDisplayed() }.isSuccess }
+            shoot("last-failed-$theme")
+        }
+        runBlocking { app.settings.setTheme(AppTheme.System) }
+        compose.onNodeWithText("Continue reading").performClick()
+        waitForPage(0)
+        compose.waitUntil("no mark after another try", WAIT) { !mark.exists() }
+        launch(startIntent)
+        waitForPage(0)
+        shell("input keyevent KEYCODE_BACK")
+        waitForText("Clear history")
+        compose.onNodeWithText(lastFailed).assertDoesNotExist()
+    }
+
+    @Test fun aRemovedFileThatEndedTheAppIsForgotten() {
+        open("sample.md")
+        waitForText("The Garden Notebook")
+        compose.waitUntil("no mark once the text is shown", WAIT) { !mark.exists() }
+        scenario!!.close()
+        mark.writeText("removed in the meantime")
+        launch(startIntent)
+        waitForText("The Garden Notebook")
+        compose.waitUntil("no mark", WAIT) { !mark.exists() }
     }
 
     /** What Android does after an app update: the request that opened the file comes again, without its permission. */

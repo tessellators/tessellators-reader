@@ -86,6 +86,8 @@ class DocumentOpener(
         } catch (_: Exception) {
             // Providers of other apps can throw anything through the resolver.
             Result.Failed
+        } catch (_: OutOfMemoryError) {
+            Result.Failed
         }
     }
 

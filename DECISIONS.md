@@ -56,3 +56,5 @@ One line per non-obvious choice. Newest at the bottom.
 - Every open document has its own isolated process, which ends with it.
 - A position in a text is the block and the share of it above the screen, so it survives another text size and rotation.
 - Text positions are shown in per cent: a page number would change with the text size.
+- A small file marks that a document is being opened and is deleted once it is on screen. If it is still there at a start, that document is not opened by itself. Going to the background also deletes it, because Android may end the app there for its own reasons.
+- When memory runs out for a picture in a book, the kept pictures are dropped and it is read once more. Only then does the book count as one that can't be opened.
