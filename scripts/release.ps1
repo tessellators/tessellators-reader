@@ -78,7 +78,7 @@ try {
     Write-Host $badging[0]
     if (-not $badging[0].StartsWith("package: name='$app' ") -or -not $badging[0].Contains(" versionName='$version' ")) { throw "Wrong app or version" }
     Push-Location $dist
-    try { Invoke-Tool "Release APK stays under 10 MB" { & $bash "$($PSScriptRoot -replace '\\', '/')/check-size.sh" $name } } finally { Pop-Location }
+    try { Invoke-Tool "Release APK stays under 50 MB" { & $bash "$($PSScriptRoot -replace '\\', '/')/check-size.sh" $name } } finally { Pop-Location }
 
     $sum = (Get-FileHash $apk -Algorithm SHA256).Hash.ToLower()
     [IO.File]::WriteAllText("$dist\SHA256SUMS.txt", "$sum  $name`n", $utf8)
