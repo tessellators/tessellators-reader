@@ -12,6 +12,7 @@ Changes that users notice. The format follows [Keep a Changelog](https://keepach
 
 - If the app ends while it opens a file, the next start shows Recents and says so, instead of opening that file again. A tap on the file tries again.
 - A file that needs more memory than the phone can give shows "This file can't be opened" and no longer ends the app.
+- A Markdown file that writes about the PDF format is no longer taken for a PDF.
 
 ## [0.8.0-beta] - 2026-12-28
 

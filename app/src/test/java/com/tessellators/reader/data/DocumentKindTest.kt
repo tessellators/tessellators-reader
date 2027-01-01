@@ -15,6 +15,14 @@ class DocumentKindTest {
         assertEquals(Epub, kind(zip + "mimetypeapplication/epub+zip", "download", "application/octet-stream"))
     }
 
+    @Test fun markdownMayWriteAboutPdfs() {
+        val text = "# PDF files\n\nThey start with `%PDF-1.7`."
+        assertEquals(Markdown, kind(text, "formats.md", "text/plain"))
+        assertEquals(Markdown, kind(text, "content", "text/markdown"))
+        assertEquals("junk before the start of a real PDF", Pdf, kind("junk\n%PDF-1.7", "a.pdf", "application/pdf"))
+        assertEquals(Pdf, kind("junk\n%PDF-1.7", "download", "application/octet-stream"))
+    }
+
     @Test fun nameOrTypeDecideForMarkdown() {
         assertEquals(Markdown, kind("# Hi", "README.MD", "text/plain"))
         assertEquals(Markdown, kind("# Hi", "notes.markdown", "application/octet-stream"))
