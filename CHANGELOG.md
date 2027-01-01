@@ -4,6 +4,10 @@ Changes that users notice. The format follows [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Changed
+
+- Once a stable version is installed, the update notice offers only stable versions. A beta is still offered both.
+
 ## [0.8.0-beta] - 2026-12-28
 
 ### Added
