@@ -46,6 +46,8 @@ class ReaderPdfView(
     interface Listener {
         fun onMoved(position: ReadingPosition)
         fun onReady()
+        /** The start position is laid out and drawn, which can be later than [onReady] for a slow file. */
+        fun onShown()
         /** A single tap that did not end a text selection. [before] is where the reader was. */
         fun onTap(point: PdfPoint?, before: ReadingPosition)
         fun onDimStart()
@@ -85,6 +87,7 @@ class ReaderPdfView(
     var ready = false
         private set
     private var contentShown = false
+    private var shown = false
 
     var position = start
         private set
@@ -109,7 +112,7 @@ class ReaderPdfView(
                 firstVisiblePage: Int, visiblePagesCount: Int, pageLocations: SparseArray<RectF>, zoomLevel: Float,
             ) = onViewport(pageLocations, zoomLevel)
         })
-        addOnFirstContentLoadListener { contentShown = true; reportReady() }
+        addOnFirstContentLoadListener { contentShown = true; reportShown(); reportReady() }
         pdfDocument = document
         hideLibraryScroller()
         doOnLayout {
@@ -238,6 +241,7 @@ class ReaderPdfView(
             y = (paddingTop - at.top) / zoomLevel,
             zoom = if (abs(relative - 1f) < 0.01f) 1f else relative,
         )
+        reportShown()
         if (ready) listener.onMoved(position) else reportReady()
     }
 
@@ -253,6 +257,12 @@ class ReaderPdfView(
         if (dx != 0 || dy != 0) scrollBy(dx, dy)
         if (before != scrollX to scrollY) return true
         return false
+    }
+
+    private fun reportShown() {
+        if (shown || !contentShown || target != null) return
+        shown = true
+        listener.onShown()
     }
 
     private fun reportReady() {

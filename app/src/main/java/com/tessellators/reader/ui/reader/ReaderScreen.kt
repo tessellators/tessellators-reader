@@ -329,6 +329,7 @@ private fun Reader(
             }
 
             override fun onReady() { covered = false }
+            override fun onShown() = vm.onShown()
 
             override fun onTap(point: PdfPoint?, before: ReadingPosition) {
                 scope.launch {

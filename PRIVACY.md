@@ -11,6 +11,7 @@ The app keeps this in its private storage, where other apps cannot read it:
 - A private copy of files that another app lent for a short time only, such as mail attachments. Up to 500 MB in total. Files that were never read and the least recently opened ones make room for new ones, pinned ones stay.
 - Pages that you shared as images.
 - Your settings.
+- While a file is being opened, a note of its checksum. It is deleted once the file is on screen, and stays only if the app ends before that.
 
 Passwords of PDFs are used once and never saved. Android's cloud backup and device transfer are switched off for all of this. Files are decoded in separate processes without permissions and without access to the app's data.
 

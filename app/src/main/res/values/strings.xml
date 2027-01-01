@@ -9,6 +9,7 @@
     <!-- Recents -->
     <string name="recents_title">Recent</string>
     <string name="recents_empty">Files you open appear here.</string>
+    <string name="last_failed">The last file didn\'t open properly.</string>
     <string name="filter_hint">Find a file</string>
     <string name="filter_none">No file with that name.</string>
     <string name="page_x_of_y">Page %1$d of %2$d</string>

@@ -33,6 +33,8 @@ suspend fun PdfDocument.renderPage(page: Int, width: Int): Bitmap? = try {
     throw e
 } catch (_: Exception) {
     null // The reader itself reports real errors.
+} catch (_: OutOfMemoryError) {
+    null
 }
 
 /** Pages shared as pictures. They stay for a while, because the other app reads them when it likes. */

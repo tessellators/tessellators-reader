@@ -104,6 +104,7 @@ fun RecentsScreen(
     onOpenKnown: (String) -> Unit,
     onSettings: () -> Unit,
     settings: Settings,
+    lastFailed: Boolean,
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as ReaderApp
@@ -189,6 +190,7 @@ fun RecentsScreen(
                 )
             }
             if (all != null && all.isEmpty()) {
+                if (lastFailed) LastFailedNotice()
                 settings.availableUpdate?.let { UpdateNotice(it) }
                 Empty(Modifier.weight(1f)) {
                     // Nothing is listed, but the positions of removed files are still there.
@@ -213,6 +215,7 @@ fun RecentsScreen(
                     )
                 }
                 LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
+                    if (lastFailed) item(key = "failed") { LastFailedNotice() }
                     settings.availableUpdate?.let { version ->
                         item(key = "update") {
                             UpdateNotice(version)
@@ -292,7 +295,7 @@ fun RecentsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmClear = false
-                    app.scope.launch { app.opener.clearHistory() }
+                    app.scope.launch { app.openingMark.forgetLeft(); app.opener.clearHistory() }
                 }) { Text(stringResource(R.string.clear), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
@@ -372,6 +375,10 @@ private fun ListTitle(text: Int) = Text(
     modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 4.dp).semantics { heading() },
 )
 
+/** Opening it ended the app, so it was not opened by itself this time. A tap on the file tries again. */
+@Composable
+private fun LastFailedNotice() = Notice(R.drawable.ic_reset, stringResource(R.string.last_failed), null, null, {}, null)
+
 @Composable
 private fun UpdateNotice(version: String) {
     val context = LocalContext.current
@@ -381,10 +388,10 @@ private fun UpdateNotice(version: String) {
     )
 }
 
-/** A quiet line with one action. [onDismiss] adds a way to say no for good. */
+/** A quiet line with at most one action. [onDismiss] adds a way to say no for good. */
 @Composable
 private fun Notice(
-    @DrawableRes icon: Int, title: String, body: String?, action: String, onAction: () -> Unit, onDismiss: (() -> Unit)?,
+    @DrawableRes icon: Int, title: String, body: String?, action: String?, onAction: () -> Unit, onDismiss: (() -> Unit)?,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -396,13 +403,13 @@ private fun Notice(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 40.dp)) {
                 Icon(painterResource(icon), null)
                 Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
-                if (body == null) TextButton(onClick = onAction) { Text(action) }
+                if (body == null && action != null) TextButton(onClick = onAction) { Text(action) }
             }
             if (body != null) {
                 Text(body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 36.dp, end = 8.dp))
                 Row(Modifier.align(Alignment.End)) {
                     if (onDismiss != null) TextButton(onClick = onDismiss) { Text(stringResource(R.string.not_now)) }
-                    TextButton(onClick = onAction) { Text(action) }
+                    if (action != null) TextButton(onClick = onAction) { Text(action) }
                 }
             }
         }

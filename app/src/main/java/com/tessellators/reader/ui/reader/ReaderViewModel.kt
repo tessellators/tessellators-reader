@@ -159,8 +159,25 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
     private var saveJob: Job? = null
     private var searchJob: Job? = null
 
+    /** The document is on screen. */
+    fun onShown() = app.openingMark.end()
+
+    /** Ends opening with a screen that says why. */
+    private fun refuse(state: ReaderState) {
+        _state.value = state
+        app.openingMark.end()
+    }
+
+    private fun outOfMemory() {
+        closeSession()
+        refuse(ReaderState.Failed)
+    }
+
     fun bind(fingerprint: String) {
-        if (fingerprint == this.fingerprint) return
+        if (fingerprint == this.fingerprint) {
+            if (_state.value != ReaderState.Loading) app.openingMark.end()
+            return
+        }
         release()
         this.fingerprint = fingerprint
         load(fingerprint, password = null)
@@ -173,13 +190,14 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
 
     private fun load(fingerprint: String, password: String?) {
         loadJob?.cancel()
+        app.openingMark.begin(fingerprint)
         _state.value = ReaderState.Loading
         loadJob = viewModelScope.launch {
             var opened: PdfDocument? = null
             try {
                 val entity = dao.get(fingerprint)
                 if (entity == null) {
-                    _state.value = ReaderState.Failed
+                    refuse(ReaderState.Failed)
                     return@launch
                 }
                 if (entity.type != DocumentKind.Pdf) return@launch loadText(entity)
@@ -187,7 +205,7 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
                 opened = document
                 if (document.pageCount <= 0) {
                     document.close()
-                    _state.value = ReaderState.Failed
+                    refuse(ReaderState.Failed)
                     return@launch
                 }
                 val width = document.getPageInfo(0).width
@@ -202,12 +220,16 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
                 if (_state.value !is ReaderState.Ready) opened?.close()
                 throw e
             } catch (_: PdfPasswordException) {
-                _state.value = ReaderState.PasswordRequired(if (password == null) 0 else ++attempts)
+                refuse(ReaderState.PasswordRequired(if (password == null) 0 else ++attempts))
                 return@launch
             } catch (_: Exception) {
                 // Corrupt files, revoked permissions and renderer failures all end on the same calm screen.
                 opened?.close()
-                _state.value = ReaderState.Failed
+                refuse(ReaderState.Failed)
+                return@launch
+            } catch (_: OutOfMemoryError) {
+                opened?.close()
+                outOfMemory()
                 return@launch
             }
             if (password == null) afterOpening(fingerprint, opened)
@@ -239,7 +261,7 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
             document.cover?.let { cover -> optional { app.thumbnails.ensure(entity.fingerprint) { own.picture(cover, it) } } }
         } catch (_: ProtectedBookException) {
             closeSession()
-            _state.value = ReaderState.CopyProtected
+            refuse(ReaderState.CopyProtected)
         }
     }
 
@@ -247,7 +269,20 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
 
     suspend fun picture(name: String, width: Int): Bitmap? {
         pictures.get(name)?.let { return it }
-        return session?.picture(name, width)?.also { pictures.put(name, it) }
+        val own = session ?: return null
+        val picture = try {
+            own.picture(name, width)
+        } catch (_: OutOfMemoryError) {
+            // Once more without the pictures that are only kept to save time.
+            pictures.evictAll()
+            try {
+                own.picture(name, width)
+            } catch (_: OutOfMemoryError) {
+                outOfMemory()
+                null
+            }
+        }
+        return picture?.also { pictures.put(name, it) }
     }
 
     private fun closeSession() {
@@ -278,6 +313,8 @@ class ReaderViewModel(private val app: ReaderApp) : ViewModel() {
             throw e
         } catch (_: Exception) {
             // The document stays readable without a thumbnail or table of contents.
+        } catch (_: OutOfMemoryError) {
+            // Just as well.
         }
     }
 

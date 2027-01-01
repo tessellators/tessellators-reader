@@ -60,6 +60,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -161,6 +162,11 @@ fun TextScreen(
         list.goTo(to)
         target = null
         covered = false
+    }
+    LaunchedEffect(covered) {
+        if (covered) return@LaunchedEffect
+        repeat(2) { withFrameNanos {} } // the text is drawn after the first of them
+        vm.onShown()
     }
     LaunchedEffect(list, measure) {
         snapshotFlow { if (target == null) list.place(measure) else null }.collect { at ->
